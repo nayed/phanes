@@ -201,7 +201,7 @@
   padding: 0 6px 8px;
   outline: none;
 }
-.search-file + .search-file {
+.search-hit + .search-file-header {
   margin-top: 6px;
 }
 .search-file-header {
@@ -215,6 +215,9 @@
 }
 .search-file-header:hover {
   background: var(--menu-hover);
+}
+.search-file-header[data-active] {
+  background: var(--active-bg);
 }
 .search-file-name {
   flex-shrink: 0;
@@ -261,7 +264,7 @@
   background: var(--active-bg);
 }
 /* The active row's outline shows only while the results have keyboard focus. */
-.search-results:focus-visible .search-hit[data-active] {
+.search-results:focus-visible [data-active] {
   outline: 2px solid var(--link);
   outline-offset: -2px;
 }

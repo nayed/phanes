@@ -81,9 +81,11 @@ export interface SearchResults {
  * Search the text of the workspace's markdown files, as plain text,
  * case-insensitive unless the query has a capital letter. `unsaved` maps open
  * files with unsaved changes to their text, searched instead of the disk.
+ * With `only`, just those files are searched (and a running full search isn't
+ * stopped): results for them replace theirs in the last full results.
  */
-export const searchWorkspace = (root: string, query: string, unsaved: Record<string, string>) =>
-  call<SearchResults>("search_workspace", { root, query, unsaved });
+export const searchWorkspace = (root: string, query: string, unsaved: Record<string, string>, only?: string[]) =>
+  call<SearchResults>("search_workspace", { root, query, unsaved, only: only ?? null });
 
 /**
  * Watch exactly these folders (each without its subfolders) for changes made

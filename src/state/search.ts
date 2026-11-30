@@ -4,16 +4,17 @@
  * (`search_workspace` in fs.rs); open files with unsaved changes are searched
  * as they are in the editor.
  *
- * While the view is open with a query, results follow the files: they refresh
- * after edits, saves and changes made outside Phanes.
+ * While the view is open with a query, results follow the files: an edit, a
+ * save or an outside change to a file searches that file again and updates
+ * its results; a change Phanes can't pin on files (a folder) searches it all.
  */
 import { create } from "zustand";
 import { getDocText, revealInEditor } from "../editor/documents";
 import { onFilesChanged, searchWorkspace, type SearchHit, type SearchResults } from "../lib/fs";
-import { isInside } from "../lib/path";
+import { isInside, isMarkdown } from "../lib/path";
 import { useEditorStatus } from "./editorStatus";
 import { useSettings } from "./settings";
-import { openFile, useTabs } from "./tabs";
+import { activeTab, openFile, useTabs, type Tab } from "./tabs";
 import { useWorkspace } from "./workspace";
 
 interface SearchStore {
@@ -22,6 +23,8 @@ interface SearchStore {
   query: string;
   status: "idle" | "searching" | "done" | "error";
   results: SearchResults | null;
+  /** The query `results` are for; different from `query` while a new one is searched. */
+  searchedQuery: string;
   error: string | null;
   /** Bumped to ask the view to focus (and select) its search field. */
   focusRequest: number;
@@ -32,15 +35,19 @@ export const useSearch = create<SearchStore>(() => ({
   query: "",
   status: "idle",
   results: null,
+  searchedQuery: "",
   error: null,
   focusRequest: 0,
 }));
+
+/** A query that searches something: spaces alone don't. */
+const searchable = (query: string) => query.trim() !== "";
 
 /** Show the search view (and the sidebar if it was hidden), its field focused. */
 export function showSearch(): void {
   if (!useSettings.getState().sidebarVisible) useSettings.getState().set({ sidebarVisible: true });
   useSearch.setState((s) => ({ open: true, focusRequest: s.focusRequest + 1 }));
-  if (useSearch.getState().query) schedule(0);
+  if (searchable(useSearch.getState().query)) scheduleFull(0);
 }
 
 /** Back to the file tree; the query stays for next time. */
@@ -50,69 +57,170 @@ export function hideSearch(): void {
 
 export function setSearchQuery(query: string): void {
   useSearch.setState({ query });
-  schedule(250);
+  scheduleFull(250);
 }
 
-let timer: number | undefined;
-let request = 0;
+/* ---------- Running searches ---------- */
 
-function schedule(delay: number): void {
-  window.clearTimeout(timer);
-  timer = window.setTimeout(() => void run(), delay);
+let fullTimer: number | undefined;
+let filesTimer: number | undefined;
+/** Bumped by every full search, and when the workspace changes: older answers are dropped. */
+let generation = 0;
+/** Full searches still running; a file refresh waits for them (they'd overwrite it). */
+let fullRunning = 0;
+/** Files to search again, collected until things settle. */
+const pendingFiles = new Set<string>();
+
+function scheduleFull(delay: number): void {
+  window.clearTimeout(fullTimer);
+  window.clearTimeout(filesTimer);
+  pendingFiles.clear(); // a full search covers them
+  fullTimer = window.setTimeout(() => void runFull(), delay);
 }
 
-async function run(): Promise<void> {
-  const { query, open } = useSearch.getState();
-  const root = useWorkspace.getState().root;
-  const id = ++request;
-  if (!open) return;
-  if (!root || !query) {
-    useSearch.setState({ status: "idle", results: null, error: null });
-    return;
-  }
-  // Open files with unsaved changes: their text in the editor, not on disk.
+/** Open files with unsaved changes in the workspace, and their text in the editor. */
+function unsavedTexts(root: string): Record<string, string> {
   const unsaved: Record<string, string> = {};
   for (const tab of useTabs.getState().tabs) {
     if (tab.dirty && tab.path && isInside(tab.path, root)) unsaved[tab.path] = getDocText(tab.id);
   }
+  return unsaved;
+}
+
+async function runFull(): Promise<void> {
+  const { query, open } = useSearch.getState();
+  const root = useWorkspace.getState().root;
+  const id = ++generation;
+  if (!open) return;
+  if (!root || !searchable(query)) {
+    useSearch.setState({ status: "idle", results: null, searchedQuery: "", error: null });
+    return;
+  }
   useSearch.setState({ status: "searching" });
+  fullRunning++;
   try {
-    const results = await searchWorkspace(root, query, unsaved);
-    if (id !== request || results.canceled) return; // a newer search is on its way
-    useSearch.setState({ status: "done", results, error: null });
+    const results = await searchWorkspace(root, query, unsavedTexts(root));
+    if (id !== generation || results.canceled) return; // a newer search is on its way
+    useSearch.setState({ status: "done", results, searchedQuery: query, error: null });
   } catch (err) {
-    if (id !== request) return;
-    useSearch.setState({ status: "error", results: null, error: err instanceof Error ? err.message : String(err) });
+    if (id !== generation) return;
+    useSearch.setState({
+      status: "error",
+      results: null,
+      searchedQuery: "",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  } finally {
+    fullRunning--;
   }
 }
 
-/** Search again shortly, if the view is open with a query (files changed). */
-function refreshSoon(): void {
-  const { open, query } = useSearch.getState();
-  if (open && query) schedule(400);
+/** Search these files again soon; a full search if there are no results to update. */
+function refreshFiles(paths: string[]): void {
+  const { open, query, results, searchedQuery } = useSearch.getState();
+  if (!open || !searchable(query)) return;
+  if (!results || searchedQuery !== query) {
+    scheduleFull(400);
+    return;
+  }
+  for (const path of paths) pendingFiles.add(path);
+  window.clearTimeout(filesTimer);
+  filesTimer = window.setTimeout(() => void runFiles(), 400);
 }
 
-/** Open a result's file with the match selected. */
+async function runFiles(): Promise<void> {
+  if (fullRunning > 0) {
+    filesTimer = window.setTimeout(() => void runFiles(), 200);
+    return;
+  }
+  const root = useWorkspace.getState().root;
+  const { query } = useSearch.getState();
+  const paths = [...pendingFiles];
+  pendingFiles.clear();
+  if (!root || !paths.length) return;
+  const id = generation;
+  try {
+    const fresh = await searchWorkspace(root, query, unsavedTexts(root), paths);
+    const s = useSearch.getState();
+    if (id !== generation || !s.results || s.searchedQuery !== query) return;
+    useSearch.setState({ results: merge(s.results, fresh, paths) });
+  } catch {
+    // The full results stay; the next change or search will catch up.
+  }
+}
+
+/** Results with those of `paths` replaced by `fresh`, in the same order as Rust's. */
+function merge(results: SearchResults, fresh: SearchResults, paths: string[]): SearchResults {
+  const replaced = new Set([...paths, ...fresh.files.map((f) => f.path)]);
+  const files = [...results.files.filter((f) => !replaced.has(f.path)), ...fresh.files].sort((a, b) => {
+    const x = a.path.toLowerCase();
+    const y = b.path.toLowerCase();
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  const total = files.reduce((n, f) => n + f.hits.length, 0);
+  return { files, total, truncated: results.truncated, canceled: false };
+}
+
+/* ---------- Opening a result ---------- */
+
+/** Open a result's file with the match selected (in Preview mode, Split first, so it shows). */
 export async function openSearchHit(path: string, hit: SearchHit): Promise<void> {
   await openFile(path);
+  const settings = useSettings.getState();
+  if (settings.viewMode === "preview") {
+    settings.set({ viewMode: "split" });
+    // Let the editor appear before putting the cursor in it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
   revealInEditor(hit.line, hit.column, hit.length);
+}
+
+/* ---------- Following the files ---------- */
+
+/** Paths of tabs whose text for the search changed: unsaved state, closed, renamed. */
+function changedTabs(prev: Tab[], next: Tab[]): string[] {
+  const before = new Map(prev.flatMap((t) => (t.path ? [[t.id, t] as const] : [])));
+  const paths = new Set<string>();
+  for (const tab of next) {
+    const old = before.get(tab.id);
+    before.delete(tab.id);
+    if (!tab.path) continue;
+    if (!old || old.path !== tab.path || old.dirty !== tab.dirty) {
+      paths.add(tab.path);
+      if (old?.path && old.path !== tab.path) paths.add(old.path);
+    }
+  }
+  for (const closed of before.values()) if (closed.path) paths.add(closed.path); // back to its text on disk
+  return [...paths];
 }
 
 /** Keep results in step with the files. Once, at startup. */
 export function installSearch(): void {
-  // Edits in the editor (debounced there), switching tabs, saves.
+  // Edits in the editor (debounced there): the active file only.
   useEditorStatus.subscribe((s, prev) => {
-    if (s.version !== prev.version) refreshSoon();
+    if (s.version === prev.version) return;
+    const path = activeTab()?.path;
+    if (path && useTabs.getState().tabs.find((t) => t.path === path)?.dirty) refreshFiles([path]);
   });
+  // Saves, discarded changes, closed or renamed tabs.
   useTabs.subscribe((s, prev) => {
-    if (s.tabs !== prev.tabs) refreshSoon();
+    if (s.tabs === prev.tabs) return;
+    const paths = changedTabs(prev.tabs, s.tabs);
+    if (paths.length) refreshFiles(paths);
   });
-  // Changes made outside Phanes.
-  void onFilesChanged(() => refreshSoon());
-  // Another workspace: old results don't apply.
+  // Changes made outside Phanes: files again, or everything for a folder.
+  void onFilesChanged((paths) => {
+    if (paths.every(isMarkdown)) refreshFiles(paths);
+    else {
+      const { open, query } = useSearch.getState();
+      if (open && searchable(query)) scheduleFull(400);
+    }
+  });
+  // Another workspace: old results (and searches still running) don't apply.
   useWorkspace.subscribe((s, prev) => {
     if (s.root === prev.root) return;
-    useSearch.setState({ results: null, status: "idle" });
-    refreshSoon();
+    generation++;
+    useSearch.setState({ results: null, searchedQuery: "", status: "idle" });
+    if (useSearch.getState().open && searchable(useSearch.getState().query)) scheduleFull(400);
   });
 }

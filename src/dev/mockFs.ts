@@ -77,15 +77,17 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
     // Outside changes come from __mockOutsideChange instead.
     watch_dirs: () => null,
     // The same search as Rust's search_workspace, simplified (character counts, not UTF-16).
-    search_workspace: ({ root, query, unsaved }) => {
+    search_workspace: ({ root, query, unsaved, only }) => {
       const q = String(query);
+      const onlyList = only as string[] | null;
       const extra = (unsaved ?? {}) as Record<string, string>;
       const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const re = new RegExp(escaped, q === q.toLowerCase() ? "gi" : "g");
       const results = { files: [] as unknown[], total: 0, truncated: false, canceled: false };
-      if (!q) return results;
+      if (!q.trim()) return results;
       const paths = [...files.keys()]
         .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))
+        .filter((p) => !onlyList || onlyList.includes(p))
         .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
       for (const path of paths) {
         const text = extra[path] ?? files.get(path)?.text ?? "";

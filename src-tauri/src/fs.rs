@@ -365,28 +365,79 @@ pub struct SearchResults {
 /// Search the text of every markdown file of the workspace (the files Go to
 /// File lists) for `query`, as plain text: case-insensitive unless it has a
 /// capital letter. `unsaved` gives the text of open files with unsaved
-/// changes, searched instead of what's on disk.
+/// changes, searched instead of what's on disk (and searched even when not on
+/// disk yet). With `only`, just those files are searched (one that changed),
+/// and an older full search isn't stopped.
 #[tauri::command]
-pub async fn search_workspace(root: String, query: String, unsaved: HashMap<String, String>) -> Result<SearchResults> {
-    let run = SEARCH_RUN.fetch_add(1, Ordering::SeqCst) + 1;
+pub async fn search_workspace(
+    root: String,
+    query: String,
+    unsaved: HashMap<String, String>,
+    only: Option<Vec<String>>,
+) -> Result<SearchResults> {
+    // Only a full search replaces an older one.
+    let run = if only.is_none() {
+        SEARCH_RUN.fetch_add(1, Ordering::SeqCst) + 1
+    } else {
+        0
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        search_in(Path::new(&root), &query, &unsaved, MAX_HITS, &|| {
-            SEARCH_RUN.load(Ordering::SeqCst) != run
+        search_in(Path::new(&root), &query, &unsaved, only.as_deref(), MAX_HITS, &|| {
+            run != 0 && SEARCH_RUN.load(Ordering::SeqCst) != run
         })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
+/// Whether a path under `root` is one the tree (and so the search) shows: a
+/// markdown file with no hidden or ignored folder on the way.
+fn shown_in_tree(root: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(root) else { return false };
+    let visible = relative.components().all(|c| {
+        let name = c.as_os_str().to_string_lossy();
+        !name.starts_with('.') && !IGNORED.contains(&name.as_ref())
+    });
+    visible && kind_of(path, false) == EntryKind::Markdown
+}
+
+/// Lines split as CodeMirror splits them (`\r\n`, `\r` or `\n`), so line
+/// numbers agree with the editor's.
+fn editor_lines(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut lines = Vec::new();
+    let (mut start, mut i) = (0, 0);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => {
+                lines.push(&text[start..i]);
+                i += 1;
+                start = i;
+            }
+            b'\r' => {
+                lines.push(&text[start..i]);
+                i += if bytes.get(i + 1) == Some(&b'\n') { 2 } else { 1 };
+                start = i;
+            }
+            _ => i += 1,
+        }
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
+}
+
 fn search_in(
     root: &Path,
     query: &str,
     unsaved: &HashMap<String, String>,
+    only: Option<&[String]>,
     max_hits: usize,
     canceled: &dyn Fn() -> bool,
 ) -> Result<SearchResults> {
     let mut results = SearchResults::default();
-    if query.is_empty() {
+    if query.trim().is_empty() {
         return Ok(results);
     }
     let smart_case = !query.chars().any(char::is_uppercase);
@@ -394,26 +445,64 @@ fn search_in(
         .case_insensitive(smart_case)
         .build()
         .map_err(|e| e.to_string())?;
-    // Files in the order a reader expects: case-insensitive, like the tree.
-    let mut paths = markdown_files_in(root, MAX_FILES, MAX_DIRS);
+    let mut paths = match only {
+        Some(list) => list.iter().filter(|p| shown_in_tree(root, Path::new(p))).cloned().collect(),
+        None => markdown_files_in(root, MAX_FILES, MAX_DIRS),
+    };
     paths.sort_by_cached_key(|p| p.to_lowercase());
+
+    // What to search: each file's path as results show it, and the editor's
+    // text for open files with unsaved changes. Such a file reached through a
+    // linked folder is found by its real path and shown under the tab's path,
+    // once; one not on disk yet (or not reached by the walk) is searched too.
+    let unsaved_names: HashSet<&str> = unsaved.keys().filter_map(|p| Path::new(p).file_name()?.to_str()).collect();
+    let unsaved_real: HashMap<PathBuf, &String> = unsaved
+        .keys()
+        .filter_map(|p| fs::canonicalize(p).ok().map(|real| (real, p)))
+        .collect();
+    let mut used: HashSet<&String> = HashSet::new();
+    let mut entries: Vec<(String, Option<&String>)> = Vec::new();
     for path in paths {
+        let name = Path::new(&path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let tab = match unsaved.get_key_value(&path) {
+            Some((key, _)) => Some(key),
+            None if unsaved_names.contains(name) => {
+                fs::canonicalize(&path).ok().and_then(|real| unsaved_real.get(&real).copied())
+            }
+            None => None,
+        };
+        match tab {
+            Some(tab_path) if used.insert(tab_path) => entries.push((tab_path.clone(), unsaved.get(tab_path))),
+            Some(_) => {} // the same file again, through another link
+            None => entries.push((path, None)),
+        }
+    }
+    for (path, text) in unsaved {
+        let wanted = only.is_none_or(|list| list.contains(path));
+        if wanted && !used.contains(path) && shown_in_tree(root, Path::new(path)) {
+            entries.push((path.clone(), Some(text)));
+        }
+    }
+
+    let mut found: Vec<FileHits> = Vec::new();
+    for (shown, given) in entries {
         if canceled() {
             results.canceled = true;
             return Ok(results);
         }
         let read;
-        let text = match unsaved.get(&path) {
+        let text = match given {
             Some(text) => text.as_str(),
             None => {
-                let small = fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_SEARCH_BYTES);
-                let Some(text) = small.then(|| fs::read_to_string(&path).ok()).flatten() else { continue };
+                let small = fs::metadata(&shown).is_ok_and(|m| m.len() <= MAX_SEARCH_BYTES);
+                let Some(text) = small.then(|| fs::read_to_string(&shown).ok()).flatten() else { continue };
                 read = text;
-                read.as_str()
+                // The editor drops a byte-order mark; columns must match its text.
+                read.strip_prefix('\u{feff}').unwrap_or(&read)
             }
         };
         let mut hits = Vec::new();
-        for (i, line) in text.lines().enumerate() {
+        for (i, line) in editor_lines(text).into_iter().enumerate() {
             let matches: Vec<(usize, usize)> = pattern.find_iter(line).map(|m| (m.start(), m.end())).collect();
             if matches.is_empty() {
                 continue;
@@ -426,12 +515,14 @@ fn search_in(
             hits.push(hit(i + 1, line, &matches));
         }
         if !hits.is_empty() {
-            results.files.push(FileHits { path, hits });
+            found.push(FileHits { path: shown, hits });
         }
         if results.truncated {
             break;
         }
     }
+    found.sort_by_cached_key(|f| f.path.to_lowercase());
+    results.files = found;
     Ok(results)
 }
 
@@ -447,7 +538,12 @@ fn hit(line_number: usize, line: &str, matches: &[(usize, usize)]) -> SearchHit 
     let before = line[..first_start].chars().count().saturating_sub(SNIPPET_BEFORE);
     let mut start = line.char_indices().nth(before).map_or(0, |(b, _)| b);
     start += line[start..first_start].len() - line[start..first_start].trim_start().len();
-    let end = line[start..].char_indices().nth(SNIPPET_WIDTH).map_or(line.len(), |(b, _)| start + b);
+    // At most SNIPPET_WIDTH characters, but never ending inside the first match.
+    let end = line[start..]
+        .char_indices()
+        .nth(SNIPPET_WIDTH)
+        .map_or(line.len(), |(b, _)| start + b)
+        .max(first_end);
     // "…" only where text was cut, not just the indentation.
     let prefix = if line[..start].trim().is_empty() { "" } else { "…" };
     let suffix = if end < line.len() { "…" } else { "" };
@@ -626,7 +722,7 @@ mod tests {
         let unsaved = HashMap::from([(open.clone(), "new synced text".to_string())]);
         let never = || false;
 
-        let r = search_in(&dir, "synced", &unsaved, 100, &never).unwrap();
+        let r = search_in(&dir, "synced", &unsaved, None, 100, &never).unwrap();
         let found: Vec<(String, Vec<usize>)> = r
             .files
             .iter()
@@ -646,7 +742,7 @@ mod tests {
         assert_eq!((b.snippet.as_str(), b.column), ("Indented synced line", 11));
         assert_eq!(b.ranges, vec![[9, 15]]);
         // A capital letter makes it case-sensitive.
-        let exact = search_in(&dir, "Synced", &HashMap::new(), 100, &never).unwrap();
+        let exact = search_in(&dir, "Synced", &HashMap::new(), None, 100, &never).unwrap();
         assert_eq!(exact.total, 1);
         let hit = &exact.files[0].hits[0];
         assert_eq!(hit.column, 18);
@@ -664,7 +760,7 @@ mod tests {
         fs::write(dir.join("b.md"), "target\ntarget\ntarget\n").unwrap();
         let never = || false;
 
-        let r = search_in(&dir, "target", &HashMap::new(), 100, &never).unwrap();
+        let r = search_in(&dir, "target", &HashMap::new(), None, 100, &never).unwrap();
         let hit = &r.files[0].hits[0];
         assert!(hit.snippet.starts_with('…') && hit.snippet.ends_with('…'));
         let utf16: Vec<u16> = hit.snippet.encode_utf16().collect();
@@ -673,11 +769,68 @@ mod tests {
         let line16: Vec<u16> = long.encode_utf16().collect();
         assert_eq!(String::from_utf16(&line16[hit.column..hit.column + hit.length]).unwrap(), "target");
 
-        let capped = search_in(&dir, "target", &HashMap::new(), 2, &never).unwrap();
+        let capped = search_in(&dir, "target", &HashMap::new(), None, 2, &never).unwrap();
         assert_eq!((capped.total, capped.truncated), (2, true));
-        let stopped = search_in(&dir, "target", &HashMap::new(), 100, &|| true).unwrap();
+        let stopped = search_in(&dir, "target", &HashMap::new(), None, 100, &|| true).unwrap();
         assert!(stopped.canceled && stopped.files.is_empty());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn search_follows_the_editor_lines_bom_unsaved_and_links() {
+        let dir = search_dir("editor");
+        // Old Mac line endings and a byte-order mark, as the editor reads them.
+        fs::write(dir.join("mac.md"), "one\rtwo target\rthree").unwrap();
+        fs::write(dir.join("bom.md"), "\u{feff}target first").unwrap();
+        let never = || false;
+        let r = search_in(&dir, "target", &HashMap::new(), None, 100, &never).unwrap();
+        let by_name = |r: &SearchResults, name: &str| -> Vec<(usize, usize)> {
+            r.files
+                .iter()
+                .filter(|f| f.path.ends_with(name))
+                .flat_map(|f| f.hits.iter().map(|h| (h.line, h.column)))
+                .collect()
+        };
+        assert_eq!(by_name(&r, "/mac.md"), vec![(2, 4)]);
+        assert_eq!(by_name(&r, "/bom.md"), vec![(1, 0)]);
+
+        // Unsaved text: a file not on disk yet, and one reached through a link,
+        // shown under the tab's path (once).
+        let new_file = path_string(&dir.join("sub/new.md"));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("sub"), dir.join("linked")).unwrap();
+        fs::write(dir.join("sub/real.md"), "old").unwrap();
+        let via_link = path_string(&dir.join("linked/real.md"));
+        let unsaved = HashMap::from([
+            (new_file.clone(), "target in a new file".to_string()),
+            (via_link.clone(), "target typed in the editor".to_string()),
+        ]);
+        let r = search_in(&dir, "target", &unsaved, None, 100, &never).unwrap();
+        let paths: Vec<&str> = r.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(paths.contains(&new_file.as_str()), "{paths:?}");
+        assert_eq!(paths.iter().filter(|p| p.ends_with("real.md")).count(), 1, "{paths:?}");
+        #[cfg(unix)]
+        assert!(paths.contains(&via_link.as_str()), "{paths:?}");
+
+        // Only some files: the others aren't searched.
+        let only = vec![path_string(&dir.join("mac.md"))];
+        let r = search_in(&dir, "target", &unsaved, Some(&only), 100, &never).unwrap();
+        assert_eq!(r.files.len(), 1);
+        assert!(r.files[0].path.ends_with("/mac.md"));
+
+        // Spaces alone search nothing.
+        assert_eq!(search_in(&dir, "   ", &HashMap::new(), None, 100, &never).unwrap().total, 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_match_longer_than_the_snippet_is_still_marked() {
+        let long_match = "x".repeat(300);
+        let line = format!("before {long_match} after");
+        let h = hit(1, &line, &[(7, 307)]);
+        assert_eq!(h.ranges.len(), 1);
+        let [from, to] = h.ranges[0];
+        assert_eq!(to - from, 300);
     }
 
     #[test]

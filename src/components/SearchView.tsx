@@ -7,13 +7,26 @@ import { showToast } from "../state/dialogs";
 import { hideSearch, openSearchHit, setSearchQuery, useSearch } from "../state/search";
 import { useWorkspace } from "../state/workspace";
 
+/** A row of the results: a file's header (opens its first match) or one matching line. */
 interface Item {
+  kind: "file" | "hit";
   path: string;
   hit: SearchHit;
+  /** Stable across refreshes, to keep the highlight on the same result. */
+  key: string;
+  /** A header's number of matching lines. */
+  count?: number;
 }
 
 /** "1 result", "12 results". */
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The focus request this view last acted on, kept across mounts: the view
+ * mounts again when the sidebar or the workspace comes back, which must not
+ * take focus from the editor. Only a new request (Shift+Ctrl+F, the button) does.
+ */
+let handledFocusRequest = 0;
 
 /**
  * The sidebar's search view (Shift+Ctrl+F): a search field, then the matching
@@ -23,34 +36,67 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
  */
 export function SearchView() {
   const query = useSearch((s) => s.query);
-  const status = useSearch((s) => s.status);
   const results = useSearch((s) => s.results);
+  const searchedQuery = useSearch((s) => s.searchedQuery);
+  const status = useSearch((s) => s.status);
   const error = useSearch((s) => s.error);
   const focusRequest = useSearch((s) => s.focusRequest);
   const root = useWorkspace((s) => s.root);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const lastActive = useRef<{ index: number; path: string; line: number } | null>(null);
 
-  // Every hit in order, for the keyboard.
+  // Results for an older query are hidden while the new one is searched.
+  const shown = results && searchedQuery === query ? results : null;
+
+  // Every row in order, headers included, for the keyboard.
   const items = useMemo(
-    (): Item[] => (results?.files ?? []).flatMap((f) => f.hits.map((hit) => ({ path: f.path, hit }))),
-    [results],
+    (): Item[] =>
+      (shown?.files ?? []).flatMap((f) => [
+        { kind: "file" as const, path: f.path, hit: f.hits[0], key: `file:${f.path}`, count: f.hits.length },
+        ...f.hits.map((hit) => ({ kind: "hit" as const, path: f.path, hit, key: `hit:${f.path}:${hit.line}:${hit.column}` })),
+      ]),
+    [shown],
   );
-  const current = Math.min(active, items.length - 1);
+
+  // The highlighted row: the same result after a refresh, or the nearest line
+  // of the same file if its line moved, or the same place in the list.
+  const current = useMemo(() => {
+    if (!items.length) return -1;
+    const exact = items.findIndex((i) => i.key === activeKey);
+    if (exact >= 0) return exact;
+    const last = lastActive.current;
+    if (last) {
+      let best = -1;
+      items.forEach((item, i) => {
+        if (item.kind !== "hit" || item.path !== last.path) return;
+        if (best < 0 || Math.abs(item.hit.line - last.line) < Math.abs(items[best].hit.line - last.line)) best = i;
+      });
+      if (best >= 0) return best;
+      return Math.min(last.index, items.length - 1);
+    }
+    return items[0].kind === "file" && items.length > 1 ? 1 : 0;
+  }, [items, activeKey]);
+  useEffect(() => {
+    if (current >= 0) lastActive.current = { index: current, path: items[current].path, line: items[current].hit.line };
+  }, [current, items]);
+  const select = (i: number) => setActiveKey(items[i]?.key ?? null);
 
   // Shift+Ctrl+F (again) focuses the field and selects what's in it.
   useEffect(() => {
+    if (focusRequest === handledFocusRequest) return;
+    handledFocusRequest = focusRequest;
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [focusRequest]);
 
-  // Keep the active row in view.
+  // Keep the active row in view while the results have focus.
   useLayoutEffect(() => {
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>("[data-active]");
     if (!list || !row || document.activeElement !== list) return;
-    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop - 34;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop - 6;
     else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
       list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight + 6;
   }, [current, items]);
@@ -71,7 +117,7 @@ export function SearchView() {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") close();
     else if (e.key === "ArrowDown" && items.length) {
-      setActive(0);
+      select(current);
       listRef.current?.focus();
     } else if (e.key === "Enter" && items.length) open(items[current]);
     else return;
@@ -87,23 +133,23 @@ export function SearchView() {
       move === "down" ? "ArrowDown" : move === "up" ? "ArrowUp" : move === "top" ? "Home" : move === "bottom" ? "End" : e.key;
     switch (key) {
       case "ArrowDown":
-        setActive(Math.min(count - 1, current + 1));
+        select(Math.min(count - 1, current + 1));
         break;
       case "ArrowUp":
         if (current === 0) inputRef.current?.focus();
-        else setActive(current - 1);
+        else select(current - 1);
         break;
       case "Home":
-        setActive(0);
+        select(0);
         break;
       case "End":
-        setActive(count - 1);
+        select(count - 1);
         break;
       case "PageDown":
-        setActive(Math.min(count - 1, current + 10));
+        select(Math.min(count - 1, current + 10));
         break;
       case "PageUp":
-        setActive(Math.max(0, current - 10));
+        select(Math.max(0, current - 10));
         break;
       case "Enter":
         open(items[current]);
@@ -120,19 +166,18 @@ export function SearchView() {
 
   const summary = !root
     ? "Open a folder to search its files"
-    : !query
+    : !query.trim()
       ? "Type to search the text of every file"
       : status === "error"
         ? (error ?? "The search failed")
-        : !results
+        : !shown
           ? "Searching…"
-          : results.total === 0
+          : shown.total === 0
             ? "No results"
-            : results.truncated
-              ? `The first ${plural(results.total, "result")}, in ${plural(results.files.length, "file")}`
-              : `${plural(results.total, "result")} in ${plural(results.files.length, "file")}`;
+            : shown.truncated
+              ? `The first ${plural(shown.total, "result")}, in ${plural(shown.files.length, "file")}`
+              : `${plural(shown.total, "result")} in ${plural(shown.files.length, "file")}`;
 
-  let index = -1;
   return (
     <div className="search-view">
       <label className="search-field">
@@ -147,12 +192,13 @@ export function SearchView() {
           value={query}
           onChange={(e) => {
             setSearchQuery(e.target.value);
-            setActive(0);
+            setActiveKey(null);
+            lastActive.current = null;
           }}
           onKeyDown={onInputKey}
         />
       </label>
-      <p className="search-summary" role="status" data-busy={status === "searching" || undefined}>
+      <p className="search-summary" role="status">
         {summary}
       </p>
       <div
@@ -160,46 +206,51 @@ export function SearchView() {
         className="search-results"
         role="listbox"
         aria-label="Search results"
+        aria-busy={status === "searching"}
         tabIndex={items.length ? 0 : -1}
-        aria-activedescendant={items.length ? `search-hit-${current}` : undefined}
+        aria-activedescendant={current >= 0 ? `search-row-${current}` : undefined}
         onKeyDown={onListKey}
       >
-        {results?.files.map((file) => (
-          <div key={file.path} className="search-file" role="group" aria-label={basename(file.path)}>
+        {items.map((item, i) =>
+          item.kind === "file" ? (
             <div
+              key={item.key}
+              id={`search-row-${i}`}
+              role="option"
+              aria-selected={i === current}
               className="search-file-header"
-              title={file.path}
-              onClick={() => open({ path: file.path, hit: file.hits[0] })}
+              data-active={i === current || undefined}
+              title={item.path}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                select(i);
+                open(item);
+              }}
             >
               <FileText size={15} className="tree-icon" aria-hidden />
-              <span className="search-file-name">{basename(file.path)}</span>
-              <span className="search-file-folder">{relativeFolder(file.path, root)}</span>
-              <span className="search-file-count">{file.hits.length}</span>
+              <span className="search-file-name">{basename(item.path)}</span>
+              <span className="search-file-folder">{relativeFolder(item.path, root)}</span>
+              <span className="search-file-count">{item.count}</span>
             </div>
-            {file.hits.map((hit) => {
-              index++;
-              const i = index;
-              return (
-                <div
-                  key={`${hit.line}:${hit.column}`}
-                  id={`search-hit-${i}`}
-                  role="option"
-                  aria-selected={i === current}
-                  className="search-hit"
-                  data-active={i === current || undefined}
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setActive(i);
-                    open({ path: file.path, hit });
-                  }}
-                >
-                  <span className="search-hit-line">{hit.line}</span>
-                  <Snippet hit={hit} />
-                </div>
-              );
-            })}
-          </div>
-        ))}
+          ) : (
+            <div
+              key={item.key}
+              id={`search-row-${i}`}
+              role="option"
+              aria-selected={i === current}
+              className="search-hit"
+              data-active={i === current || undefined}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                select(i);
+                open(item);
+              }}
+            >
+              <span className="search-hit-line">{item.hit.line}</span>
+              <Snippet hit={item.hit} />
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

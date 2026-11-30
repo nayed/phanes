@@ -173,8 +173,8 @@ export function focusEditor(): void {
 export function revealInEditor(line: number, column: number, length: number): void {
   if (!view) return;
   const doc = view.state.doc;
-  if (line < 1 || line > doc.lines) return;
-  const at = doc.line(line);
+  // The file may have got shorter since the search: its last line, then.
+  const at = doc.line(Math.min(Math.max(line, 1), doc.lines));
   const anchor = Math.min(at.from + column, at.to);
   const head = options.vim ? anchor : Math.min(anchor + length, at.to);
   view.dispatch({ selection: { anchor, head } });
