@@ -74,6 +74,7 @@ pub fn run() {
             fs::open_workspace,
             fs::allow_asset_dir,
             fs::watch_dirs,
+            fs::list_markdown_files,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Phanes");

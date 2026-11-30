@@ -76,6 +76,10 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
   add({
     // Outside changes come from __mockOutsideChange instead.
     watch_dirs: () => null,
+    list_markdown_files: ({ root }) =>
+      [...files.keys()]
+        .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))
+        .sort(),
     "plugin:path|resolve_directory": () => MOCK_HOME,
     "plugin:dialog|open": () => MOCK_ROOT,
     "plugin:dialog|save": ({ options }) => {

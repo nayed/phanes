@@ -259,6 +259,50 @@ pub fn reveal_path(path: String) -> Result<()> {
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| format!("Cannot show {path}: {e}"))
 }
 
+/// The most files Go to File lists; a bigger workspace is cut short.
+const MAX_FILES: usize = 20_000;
+
+/// Every markdown file in a folder and its subfolders, for Go to File: the
+/// files the tree would show (no dotfiles, `.git` or `node_modules`), sorted.
+/// Runs off the main thread: a big workspace takes a moment to walk.
+#[tauri::command]
+pub async fn list_markdown_files(root: String) -> Result<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || markdown_files_in(Path::new(&root), MAX_FILES))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn markdown_files_in(root: &Path, max: usize) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut seen = HashSet::new(); // folders already walked, so linked folders can't loop
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if !fs::canonicalize(&dir).is_ok_and(|real| seen.insert(real)) {
+            continue;
+        }
+        let Ok(read) = fs::read_dir(&dir) else { continue };
+        for entry in read.filter_map(|r| r.ok()) {
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
+            if name.starts_with('.') || IGNORED.contains(&name.as_str()) {
+                continue;
+            }
+            let path = entry.path();
+            let is_dir = fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
+            if is_dir {
+                stack.push(path);
+            } else if kind_of(&path, false) == EntryKind::Markdown {
+                files.push(path_string(&path));
+                if files.len() >= max {
+                    files.sort();
+                    return files;
+                }
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
 /// Make a folder the workspace: check it, return its canonical path, and let
 /// the preview load its images through the asset protocol.
 #[tauri::command]
@@ -397,6 +441,33 @@ fn batch_changes(rx: &Receiver<Vec<PathBuf>>, quiet: Duration, max: Duration, mu
 mod tests {
     use super::*;
     use notify::event::{AccessKind, CreateKind, DataChange, MetadataKind, RenameMode};
+
+    #[test]
+    fn markdown_files_are_listed_like_the_tree_shows_them() {
+        let dir = std::env::temp_dir().join(format!("phanes-list-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        for sub in ["notes/deep", ".hidden", "node_modules/pkg", ".git"] {
+            fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        for file in [
+            "a.md", "b.markdown", "c.txt", "notes/n.md", "notes/deep/d.MD", ".hidden/h.md",
+            "node_modules/pkg/readme.md", ".git/x.md", ".dot.md",
+        ] {
+            fs::write(dir.join(file), "x").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&dir, dir.join("notes/loop")).unwrap();
+
+        let found: Vec<String> = markdown_files_in(&dir, 100)
+            .into_iter()
+            .map(|p| p.strip_prefix(&path_string(&dir)).unwrap().to_string())
+            .collect();
+        let mut expected = vec!["/a.md", "/b.markdown", "/notes/n.md", "/notes/deep/d.MD"];
+        expected.sort();
+        assert_eq!(found, expected);
+        assert_eq!(markdown_files_in(&dir, 2).len(), 2);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn content_changes_count_and_access_or_metadata_do_not() {

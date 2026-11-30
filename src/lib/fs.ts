@@ -51,6 +51,9 @@ export const openWorkspaceDir = (path: string) => call<string>("open_workspace",
 /** Allows the preview to load images from a folder outside the workspace. */
 export const allowAssetDir = (path: string) => call<void>("allow_asset_dir", { path });
 
+/** Every markdown file under a folder (as the tree would show them), sorted, for Go to File. */
+export const listMarkdownFiles = (root: string) => call<string[]>("list_markdown_files", { root });
+
 /**
  * Watch exactly these folders (each without its subfolders) for changes made
  * outside Phanes; replaces the previous set.
