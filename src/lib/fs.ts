@@ -54,6 +54,37 @@ export const allowAssetDir = (path: string) => call<void>("allow_asset_dir", { p
 /** Every markdown file under a folder (as the tree would show them), sorted, for Go to File. */
 export const listMarkdownFiles = (root: string) => call<string[]>("list_markdown_files", { root });
 
+/** One matching line (offsets in UTF-16 units, as JavaScript and CodeMirror count). */
+export interface SearchHit {
+  /** 1-based line number. */
+  line: number;
+  /** The first match, within the whole line: where to put the cursor. */
+  column: number;
+  length: number;
+  /** The part of the line to show, with "…" where it was cut. */
+  snippet: string;
+  /** The matches within `snippet`, as [start, end). */
+  ranges: Array<[number, number]>;
+}
+
+export interface SearchResults {
+  files: Array<{ path: string; hits: SearchHit[] }>;
+  /** Matching lines found (at most 2,000). */
+  total: number;
+  /** More lines matched than were returned. */
+  truncated: boolean;
+  /** A newer search started first; these results are partial. */
+  canceled: boolean;
+}
+
+/**
+ * Search the text of the workspace's markdown files, as plain text,
+ * case-insensitive unless the query has a capital letter. `unsaved` maps open
+ * files with unsaved changes to their text, searched instead of the disk.
+ */
+export const searchWorkspace = (root: string, query: string, unsaved: Record<string, string>) =>
+  call<SearchResults>("search_workspace", { root, query, unsaved });
+
 /**
  * Watch exactly these folders (each without its subfolders) for changes made
  * outside Phanes; replaces the previous set.

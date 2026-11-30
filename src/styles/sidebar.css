@@ -145,3 +145,144 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+/*
+ * The search view (SearchView.tsx), in place of the tree: a field like the
+ * palette's, a one-line summary, then the results grouped by file, each
+ * matching line with its number and the matches marked.
+ */
+.search-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 10px 10px 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--window);
+  color: var(--muted);
+}
+.search-field:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: -1px;
+}
+.search-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 400 13px var(--font-ui);
+}
+.search-field input::placeholder {
+  color: var(--muted);
+}
+.search-summary {
+  margin: 0;
+  padding: 0 16px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Rows measure their offsetTop from here, to stay in view. */
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 6px 8px;
+  outline: none;
+}
+.search-file + .search-file {
+  margin-top: 6px;
+}
+.search-file-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: default;
+}
+.search-file-header:hover {
+  background: var(--menu-hover);
+}
+.search-file-name {
+  flex-shrink: 0;
+  max-width: 70%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-file-folder {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-file-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 26px;
+  padding: 4px 8px 4px 29px;
+  border-radius: 6px;
+  cursor: default;
+  line-height: 18px;
+}
+.search-hit:hover {
+  background: var(--menu-hover);
+}
+.search-hit[data-active] {
+  background: var(--active-bg);
+}
+/* The active row's outline shows only while the results have keyboard focus. */
+.search-results:focus-visible .search-hit[data-active] {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.search-hit-line {
+  flex-shrink: 0;
+  min-width: 2ch;
+  color: var(--muted);
+  font: 400 11px var(--font-mono);
+  text-align: right;
+}
+/* Up to two lines of the snippet, then an ellipsis. */
+.search-hit-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.search-hit-text mark {
+  border-radius: 3px;
+  background: var(--search-match);
+  color: inherit;
+}

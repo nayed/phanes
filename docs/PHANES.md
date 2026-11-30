@@ -205,6 +205,18 @@ One popover for both (`src/components/Palette.tsx`), centered at the top of the 
 - `↑` / `↓` (and Page Up / Page Down) move, `Enter` or a click runs or opens, `Escape` closes and puts focus back where it was; a click elsewhere closes and leaves focus where the click put it. Enter while an input method is composing text belongs to the input method. In Go to File, typing `>` first switches to the command palette, as in other editors (anything pasted after the `>` carries over).
 - Both shortcuts stay app shortcuts with Vim mode on.
 
+### Search in files
+
+Search the **text** of every file of the workspace (Go to File searches names): a view of the sidebar, in place of the tree (`src/components/SearchView.tsx`, `src/state/search.ts`), opened with `Shift+Ctrl+F` (command `search.inFiles`, Search in Files) or the search button in the sidebar header, which shows the sidebar if it was hidden.
+
+- A search field (like the palette's, 34 px, `--window` background, 8 px radius), a one-line summary in the muted color ("5 results in 4 files", "No results", "Searching…"), then the results grouped by file: the file's name in semi-bold, its folder muted, the number of matching lines in a pill; under it each matching line, its number muted in the mono font and the text with each match on `--search-match`, two lines at most.
+- Searching starts a quarter second after typing stops. Plain text, **case-insensitive unless the search has a capital letter** (ripgrep's smart case). The same files as Go to File (markdown only, as the tree shows them); files over 5 MB are skipped; at most 2,000 matching lines ("The first 2,000 results…").
+- Open files with **unsaved changes are searched as they are in the editor**, not on disk. Results follow the files while the view is open: they refresh after edits, saves, switching tabs and changes made outside Phanes (in the folders the watcher follows).
+- Each line's text starts a little before its first match (16 characters, indentation dropped), with "…" where it was cut, so the match shows in the narrow sidebar.
+- A click or `Enter` opens the file with the match selected (with Vim mode on: the cursor on it, to stay in Normal mode), scrolled to the middle, and the editor focused; the results stay. Clicking a file's name opens it at its first match.
+- Keys: `↓` from the field moves into the results; `↑` / `↓`, Page Up / Page Down, Home / End (and `j` / `k` / `gg` / `G` with Vim mode on) move through them; `↑` from the first result, or `Escape`, goes back to the field; `Escape` in the field goes back to the tree, which gets focus. `Shift+Ctrl+F` again selects the field's text. The query stays for next time.
+- Rust does the searching (`search_workspace` in `fs.rs`, with the `regex` crate on an escaped query): off the main thread, and a newer search stops an older one still running. Offsets are sent in UTF-16 units, as JavaScript and CodeMirror count.
+
 ### Changes made outside Phanes
 
 Another editor saving an open file (Neovim, say), `git checkout`, files added or removed in GNOME Files: Phanes follows them (`src/state/diskChanges.ts`, the watcher in `src-tauri/src/fs.rs`).
@@ -369,6 +381,7 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `app.shortcuts` | Keyboard Shortcuts | `Ctrl+?` |
 | `app.commandPalette` | Command Palette | `Shift+Ctrl+P` |
 | `file.quickOpen` | Go to File… | `Ctrl+P` |
+| `search.inFiles` | Search in Files | `Shift+Ctrl+F` |
 | `app.about` | About Phanes | |
 | `app.quit` | Quit | `Ctrl+Q` |
 
@@ -385,7 +398,7 @@ Do not build these now. The foundations above are there so each one is an additi
 - Outline panel (document headings) as a second sidebar tab.
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.
 - Focus mode: hide sidebar and tabs, dim everything but the current paragraph.
-- Search across the workspace (ripgrep), git status tints in the tree.
+- Git status tints in the tree.
 - More colorschemes: Tokyo Night, Nord.
 - Single-instance: `phanes file.md` while Phanes is running opens a tab in the existing window.
 

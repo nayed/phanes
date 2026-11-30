@@ -76,6 +76,46 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
   add({
     // Outside changes come from __mockOutsideChange instead.
     watch_dirs: () => null,
+    // The same search as Rust's search_workspace, simplified (character counts, not UTF-16).
+    search_workspace: ({ root, query, unsaved }) => {
+      const q = String(query);
+      const extra = (unsaved ?? {}) as Record<string, string>;
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(escaped, q === q.toLowerCase() ? "gi" : "g");
+      const results = { files: [] as unknown[], total: 0, truncated: false, canceled: false };
+      if (!q) return results;
+      const paths = [...files.keys()]
+        .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))
+        .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      for (const path of paths) {
+        const text = extra[path] ?? files.get(path)?.text ?? "";
+        const hits = text.split(/\r?\n/).flatMap((line, i) => {
+          const found = [...line.matchAll(re)];
+          if (!found.length) return [];
+          // From 16 characters before the first match, indentation dropped, "…" where cut.
+          let start = Math.max(0, found[0].index! - 16);
+          while (start < found[0].index! && /\s/.test(line[start])) start++;
+          const prefix = line.slice(0, start).trim() ? "…" : "";
+          const end = Math.min(line.length, start + 240);
+          const snippet = prefix + line.slice(start, end) + (end < line.length ? "…" : "");
+          const shift = prefix.length - start;
+          return [
+            {
+              line: i + 1,
+              column: found[0].index!,
+              length: found[0][0].length,
+              snippet,
+              ranges: found
+                .filter((m) => m.index! >= start && m.index! + m[0].length <= end)
+                .map((m) => [m.index! + shift, m.index! + shift + m[0].length]),
+            },
+          ];
+        });
+        if (hits.length) results.files.push({ path, hits });
+        results.total += hits.length;
+      }
+      return results;
+    },
     list_markdown_files: ({ root }) =>
       [...files.keys()]
         .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))

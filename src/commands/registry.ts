@@ -43,6 +43,7 @@ export type CommandId =
   | "app.shortcuts"
   | "app.commandPalette"
   | "file.quickOpen"
+  | "search.inFiles"
   | "app.about"
   | "app.quit";
 

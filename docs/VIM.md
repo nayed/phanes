@@ -197,7 +197,7 @@ Implementation: the app-level shortcut handler (in `src/commands/`) checks wheth
 | `Ctrl+A`, `Ctrl+X` | increment / decrement | Select all / Cut | `ggVG`, `d` |
 | `Esc` | back to Normal | — | **Never** also closes a menu or moves focus out of the editor |
 
-These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (command palette), `Ctrl+P` (Go to File).
+These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (command palette), `Ctrl+P` (Go to File), `Shift+Ctrl+F` (Search in Files).
 
 `Ctrl+S` in Insert or Replace mode also goes back to Normal mode, like `<Esc>:w`.
 
@@ -260,6 +260,7 @@ With Vim mode on (`src/app/vimKeys.ts`; nothing changes with it off):
 
 - **Preview**, once it has focus (click it; it's focusable, so arrow keys and Page Up/Down work there too): `j` / `k` scroll one line (40 px), `gg` / `G` go to the top and bottom, `Ctrl+D` / `Ctrl+U` half a page.
 - **Sidebar tree**, when a row has focus: `j` / `k` move down and up, `gg` / `G` to the first and last row, `l` expands a folder (or moves into an expanded one) and opens a file, `h` collapses a folder or goes up to its parent. They act like the arrow keys, which keep working; `Enter` still opens.
+- **Search results** (Search in Files), when they have focus: `j` / `k` move, `gg` / `G` to the first and last result; `Enter` opens.
 - `gg` needs its two `g`s within a second, like Vim's 'timeoutlen'.
 
 These are in the Keyboard Shortcuts dialog's Vim section.

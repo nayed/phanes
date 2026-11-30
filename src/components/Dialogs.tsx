@@ -156,10 +156,11 @@ const VIM_KEYS: Array<[string, string]> = [
   ["Increment / decrement, instead of Select All / Cut", "Ctrl+A Ctrl+X"],
 ];
 
-/** Vim keys in the preview and the sidebar, when they have focus (docs/VIM.md). */
+/** Vim keys in the preview, the sidebar and search results, when they have focus (docs/VIM.md). */
 const VIM_ELSEWHERE: Array<[string, string]> = [
   ["Preview: scroll, top / bottom, half page", "j k gg G Ctrl+D Ctrl+U"],
   ["Sidebar: move, top / bottom", "j k gg G"],
+  ["Search results: move, top / bottom", "j k gg G"],
   ["Sidebar: expand or open / collapse or go up", "l h"],
 ];
 

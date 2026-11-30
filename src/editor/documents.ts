@@ -1,5 +1,5 @@
 import { EditorState, Text, type StateEffect } from "@codemirror/state";
-import type { EditorView, ViewUpdate } from "@codemirror/view";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
 import {
   editorExtensions,
   lineNumbersCompartment,
@@ -161,6 +161,27 @@ export function getView(): EditorView | null {
 
 export function focusEditor(): void {
   requestAnimationFrame(() => view?.focus());
+}
+
+/**
+ * Put the cursor on a match in the active document (a search result): line
+ * is 1-based, column and length count UTF-16 units within it. The match is
+ * selected, or with Vim mode on the cursor goes to its start (a selection
+ * would put Vim in Visual mode). Then it's scrolled to the middle and the
+ * editor gets focus.
+ */
+export function revealInEditor(line: number, column: number, length: number): void {
+  if (!view) return;
+  const doc = view.state.doc;
+  if (line < 1 || line > doc.lines) return;
+  const at = doc.line(line);
+  const anchor = Math.min(at.from + column, at.to);
+  const head = options.vim ? anchor : Math.min(anchor + length, at.to);
+  view.dispatch({ selection: { anchor, head } });
+  view.focus();
+  // After showDoc's own scroll restore, which runs on the next frame too.
+  const target = view;
+  requestAnimationFrame(() => target.dispatch({ effects: EditorView.scrollIntoView(anchor, { y: "center" }) }));
 }
 
 /** Put the document of `id` into the editor view, keeping the previous one's scroll. */
