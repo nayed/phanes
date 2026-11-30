@@ -41,6 +41,8 @@ export type CommandId =
   | "theme.dark"
   | "theme.cycle"
   | "app.shortcuts"
+  | "app.commandPalette"
+  | "file.quickOpen"
   | "app.about"
   | "app.quit";
 

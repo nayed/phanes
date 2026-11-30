@@ -1,5 +1,5 @@
 import { quit } from "../app/lifecycle";
-import { showPanel } from "../state/dialogs";
+import { openPalette, showPanel } from "../state/dialogs";
 import { useSettings, type ColorSchemePreference, type SchemeId, type ViewMode } from "../state/settings";
 import { copyPath, createItem, duplicateItem, revealItem, startRename, trashItem } from "../state/fileOps";
 import {
@@ -204,6 +204,8 @@ export function registerAllCommands(): void {
       shortcut: "Ctrl+?",
       run: () => showPanel("shortcuts"),
     },
+    { id: "app.commandPalette", label: "Command Palette", shortcut: "Shift+Ctrl+P", run: () => openPalette("commands") },
+    { id: "file.quickOpen", label: "Go to File…", shortcut: "Ctrl+P", run: () => openPalette("files") },
     { id: "app.about", label: "About Phanes", run: () => showPanel("about") },
     { id: "app.quit", label: "Quit", shortcut: "Ctrl+Q", run: quit },
   ]);

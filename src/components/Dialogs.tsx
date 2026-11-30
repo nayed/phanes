@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { suspendShortcuts } from "../commands/keybindings";
 import { listCommands } from "../commands/registry";
 import { closePanel, useDialogs } from "../state/dialogs";
+import { Palette } from "./Palette";
 import { COLORSCHEMES } from "../app/theme";
 import { useSettings } from "../state/settings";
 import appIcon from "../../docs/icons/io.nayed.Phanes.svg";
@@ -12,8 +13,10 @@ export function DialogHost() {
   const alert = useDialogs((s) => s.alert);
   const panel = useDialogs((s) => s.panel);
   const toast = useDialogs((s) => s.toast);
+  const palette = useDialogs((s) => s.palette);
   return (
     <>
+      {palette && <Palette key={palette} mode={palette} />}
       {panel === "about" && <AboutDialog />}
       {panel === "shortcuts" && <ShortcutsDialog />}
       {alert && (

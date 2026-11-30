@@ -190,3 +190,123 @@
 .scheme-hints b {
   font-weight: 600;
 }
+
+/*
+ * The command palette and Go to File (Palette.tsx): the colorscheme picker's
+ * look, wider, centered at the top of the window just under the header bar.
+ */
+.palette {
+  position: fixed;
+  z-index: 100;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover);
+  color: var(--fg);
+  font-size: 13px;
+  overflow: hidden;
+}
+.palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.palette-search input {
+  flex-grow: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 400 14px var(--font-ui);
+}
+.palette-search input::placeholder {
+  color: var(--muted);
+}
+/* 10 rows of 34 px, then it scrolls. */
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: calc(10 * 35px + 12px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.palette-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  cursor: default;
+}
+.palette-row[data-active] {
+  background: var(--menu-hover);
+}
+.palette-icon {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.palette-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.palette-label b {
+  font-weight: 700;
+}
+.palette-name {
+  flex-shrink: 0;
+}
+.palette-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette-check {
+  width: 14px;
+  display: flex;
+  flex-shrink: 0;
+}
+.palette-shortcut {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.palette-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+}
+.palette-hints {
+  display: flex;
+  gap: 16px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette-hints b {
+  font-weight: 600;
+}

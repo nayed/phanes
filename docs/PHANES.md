@@ -58,7 +58,7 @@ These five rules exist so that every feature on the [later list](#later-features
 2. **A plugin pipeline for markdown.** One module, e.g. `src/markdown/render.ts`, builds the unified processor from an array of plugins. Adding a feature = adding to that array. Rendering must keep source line positions (add `data-line` attributes to block elements) for synced scroll.
 3. **Colors only through CSS variables.** Every color in the UI and the preview comes from a variable defined per colorscheme (see [Design tokens](#design-tokens)). No hex values inside components. A new colorscheme is a new block of variable values.
 4. **All file access in one place.** Reading, writing, listing, renaming, trashing and watching files happen in Rust, exposed as Tauri commands from one module (e.g. `src-tauri/src/fs.rs`), and called from one TypeScript module (e.g. `src/lib/fs.ts`). Components never call the filesystem directly.
-5. **One command registry.** Every user action is defined once with an id, a label, an optional shortcut and a handler (e.g. `src/commands/registry.ts`). The main menu, the right-click menu, keyboard shortcuts and the future command palette all read from it. See [Commands](#commands).
+5. **One command registry.** Every user action is defined once with an id, a label, an optional shortcut and a handler (e.g. `src/commands/registry.ts`). The main menu, the right-click menu, keyboard shortcuts and the command palette all read from it. See [Commands](#commands).
 
 Also from day one: the `phanes` binary reads its command-line arguments (see [Command line](#command-line)).
 
@@ -194,6 +194,16 @@ A command-palette-style popover that opens above the colorscheme name, right-ali
 - Keep the file's line endings when saving.
 - Track unsaved state per tab, shown in the tab and the header subtitle.
 - No autosave in version 1.
+
+### Command palette and Go to File
+
+One popover for both (`src/components/Palette.tsx`), centered at the top of the window just under the header bar: the colorscheme picker's look (search field, list, hints bar), 560 px wide, 10 rows of 34 px before the list scrolls.
+
+- **Command palette** (`Shift+Ctrl+P`): every command of the registry available right now (disabled ones and those that need a tree item are left out), with its shortcut, and a check for toggles that are on; then the recent folders ("Open Recent Folder: ~/notes"). Commands whose label needs its menu are prefixed: "Color Scheme: Gruvbox", "Color Mode: Dark".
+- **Go to File** (`Ctrl+P`): every markdown file of the workspace, at any depth (the files the tree would show: no dotfiles, `.git` or `node_modules`; at most 20,000, from `list_markdown_files` in `fs.rs`), each as its name then its folder, muted. With nothing typed: the other open tabs first, then the rest by path. Without a workspace it says so.
+- Typing filters with a **fuzzy match** (`src/lib/fuzzy.ts`): the letters in order, not necessarily side by side, so "gtf" finds Go to File… and "fp" finds `blog/first-post.md`. Matches at word starts, side by side and in a file's own name (rather than its folders) rank first; matched letters are bold. At most 50 rows.
+- `↑` / `↓` (and Page Up / Page Down) move, `Enter` or a click runs or opens, `Escape` or a click elsewhere closes, and focus goes back where it was. In Go to File, typing `>` first switches to the command palette, as in other editors.
+- Both shortcuts stay app shortcuts with Vim mode on.
 
 ### Changes made outside Phanes
 
@@ -357,10 +367,12 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `theme.cycle` | Switch Color Mode (Follow System → Light → Dark) | |
 | `scheme.githubDefault` / `scheme.gruvbox` / `scheme.catppuccin` / `scheme.everforest` / `scheme.horizon` | GitHub Default / Gruvbox / Catppuccin / Everforest / Horizon | |
 | `app.shortcuts` | Keyboard Shortcuts | `Ctrl+?` |
+| `app.commandPalette` | Command Palette | `Shift+Ctrl+P` |
+| `file.quickOpen` | Go to File… | `Ctrl+P` |
 | `app.about` | About Phanes | |
 | `app.quit` | Quit | `Ctrl+Q` |
 
-The future command palette (`Shift+Ctrl+P`) will list this registry, so give every command a clear label.
+The command palette (`Shift+Ctrl+P`) lists this registry, so give every command a clear label.
 
 ---
 
@@ -369,7 +381,6 @@ The future command palette (`Shift+Ctrl+P`) will list this registry, so give eve
 Do not build these now. The foundations above are there so each one is an addition, not a rewrite.
 
 - ~~Vim keybindings in the editor~~: specified in [`VIM.md`](VIM.md).
-- Command palette (`Shift+Ctrl+P`) and quick open (`Ctrl+P`, fuzzy file search in the workspace).
 - Mermaid diagrams and math (`$…$`, `$$…$$` with KaTeX), as remark/rehype plugins.
 - Outline panel (document headings) as a second sidebar tab.
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.

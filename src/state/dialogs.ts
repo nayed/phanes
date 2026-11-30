@@ -19,13 +19,17 @@ export interface AlertRequest {
 
 type Panel = "about" | "shortcuts";
 
+/** The palette's two modes: commands (Shift+Ctrl+P) or files (Ctrl+P). */
+export type PaletteMode = "commands" | "files";
+
 interface DialogStore {
   alert: (AlertRequest & { resolve: (id: string) => void }) | null;
   panel: Panel | null;
+  palette: PaletteMode | null;
   toast: { id: number; message: string } | null;
 }
 
-export const useDialogs = create<DialogStore>(() => ({ alert: null, panel: null, toast: null }));
+export const useDialogs = create<DialogStore>(() => ({ alert: null, panel: null, palette: null, toast: null }));
 
 /** Show an alert dialog (libadwaita AdwAlertDialog style) and resolve with the chosen button id. */
 export function ask(request: AlertRequest): Promise<string> {
@@ -48,6 +52,14 @@ export function showPanel(panel: Panel): void {
 
 export function closePanel(): void {
   useDialogs.setState({ panel: null });
+}
+
+export function openPalette(mode: PaletteMode): void {
+  useDialogs.setState({ palette: mode });
+}
+
+export function closePalette(): void {
+  useDialogs.setState({ palette: null });
 }
 
 let toastId = 0;

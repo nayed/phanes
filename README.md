@@ -105,7 +105,9 @@ phanes .              # open the current directory
 A path that doesn't exist opens as a new, unsaved file at that path.
 
 ### Keyboard first
-Most actions have a shortcut. Press `Ctrl+?` to see them all.
+- **Command palette** (`Shift+Ctrl+P`): type a few letters of any command and press Enter.
+- **Go to File** (`Ctrl+P`): fuzzy-find any markdown file in the workspace by name (`fp` finds `blog/first-post.md`).
+- Most actions have a shortcut. Press `Ctrl+?` to see them all.
 
 ### Private
 No accounts, no telemetry and no network access. The fonts (Inter and JetBrains Mono) ship with the app.

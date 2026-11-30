@@ -181,7 +181,7 @@ Use `Vim.defineOption` for the `:set` options so `:set wrap?` reports the curren
 
 ## Keyboard conflicts
 
-**Rule: while the editor has focus and Vim mode is on, Vim gets the key.** App commands stay reachable through ex commands, menus and the future command palette.
+**Rule: while the editor has focus and Vim mode is on, Vim gets the key.** App commands stay reachable through ex commands, menus and the command palette (`Shift+Ctrl+P`).
 
 Implementation: the app-level shortcut handler (in `src/commands/`) checks whether focus is inside the editor and Vim mode is on, and if so lets the keys below pass to CodeMirror instead of running the app command.
 
@@ -197,7 +197,7 @@ Implementation: the app-level shortcut handler (in `src/commands/`) checks wheth
 | `Ctrl+A`, `Ctrl+X` | increment / decrement | Select all / Cut | `ggVG`, `d` |
 | `Esc` | back to Normal | — | **Never** also closes a menu or moves focus out of the editor |
 
-These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (future palette), `Ctrl+P` (future quick open).
+These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (command palette), `Ctrl+P` (Go to File).
 
 `Ctrl+S` in Insert or Replace mode also goes back to Normal mode, like `<Esc>:w`.
 
