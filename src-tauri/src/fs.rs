@@ -259,26 +259,36 @@ pub fn reveal_path(path: String) -> Result<()> {
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| format!("Cannot show {path}: {e}"))
 }
 
-/// The most files Go to File lists; a bigger workspace is cut short.
+/// The most files Go to File lists, and the most folders it looks in: a
+/// bigger workspace (a home folder, say) is cut short instead of walked for
+/// seconds at every Ctrl+P.
 const MAX_FILES: usize = 20_000;
+const MAX_DIRS: usize = 10_000;
 
 /// Every markdown file in a folder and its subfolders, for Go to File: the
 /// files the tree would show (no dotfiles, `.git` or `node_modules`), sorted.
-/// Runs off the main thread: a big workspace takes a moment to walk.
+/// Linked folders are followed only when they lead to a folder inside the
+/// workspace. Runs off the main thread: a big workspace takes a moment.
 #[tauri::command]
 pub async fn list_markdown_files(root: String) -> Result<Vec<String>> {
-    tauri::async_runtime::spawn_blocking(move || markdown_files_in(Path::new(&root), MAX_FILES))
+    tauri::async_runtime::spawn_blocking(move || markdown_files_in(Path::new(&root), MAX_FILES, MAX_DIRS))
         .await
         .map_err(|e| e.to_string())
 }
 
-fn markdown_files_in(root: &Path, max: usize) -> Vec<String> {
+fn markdown_files_in(root: &Path, max_files: usize, max_dirs: usize) -> Vec<String> {
     let mut files = Vec::new();
+    let Ok(real_root) = fs::canonicalize(root) else { return files };
     let mut seen = HashSet::new(); // folders already walked, so linked folders can't loop
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        if !fs::canonicalize(&dir).is_ok_and(|real| seen.insert(real)) {
+        // Each real folder once, and none outside the workspace (through a link).
+        let walk = fs::canonicalize(&dir).is_ok_and(|real| real.starts_with(&real_root) && seen.insert(real));
+        if !walk {
             continue;
+        }
+        if seen.len() > max_dirs {
+            break;
         }
         let Ok(read) = fs::read_dir(&dir) else { continue };
         for entry in read.filter_map(|r| r.ok()) {
@@ -292,7 +302,7 @@ fn markdown_files_in(root: &Path, max: usize) -> Vec<String> {
                 stack.push(path);
             } else if kind_of(&path, false) == EntryKind::Markdown {
                 files.push(path_string(&path));
-                if files.len() >= max {
+                if files.len() >= max_files {
                     files.sort();
                     return files;
                 }
@@ -455,18 +465,27 @@ mod tests {
         ] {
             fs::write(dir.join(file), "x").unwrap();
         }
+        let outside = std::env::temp_dir().join(format!("phanes-list-test-outside-{}", std::process::id()));
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("elsewhere.md"), "x").unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&dir, dir.join("notes/loop")).unwrap();
+        {
+            std::os::unix::fs::symlink(&dir, dir.join("notes/loop")).unwrap();
+            std::os::unix::fs::symlink(&outside, dir.join("notes/out")).unwrap();
+        }
 
-        let found: Vec<String> = markdown_files_in(&dir, 100)
+        let found: Vec<String> = markdown_files_in(&dir, 100, 100)
             .into_iter()
             .map(|p| p.strip_prefix(&path_string(&dir)).unwrap().to_string())
             .collect();
         let mut expected = vec!["/a.md", "/b.markdown", "/notes/n.md", "/notes/deep/d.MD"];
         expected.sort();
         assert_eq!(found, expected);
-        assert_eq!(markdown_files_in(&dir, 2).len(), 2);
+        // Caps: on files, and on folders walked (the root alone holds a.md and b.markdown).
+        assert_eq!(markdown_files_in(&dir, 2, 100).len(), 2);
+        assert_eq!(markdown_files_in(&dir, 100, 1).len(), 2);
         fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&outside).unwrap();
     }
 
     #[test]

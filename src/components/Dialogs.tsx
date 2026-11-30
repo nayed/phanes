@@ -14,9 +14,10 @@ export function DialogHost() {
   const panel = useDialogs((s) => s.panel);
   const toast = useDialogs((s) => s.toast);
   const palette = useDialogs((s) => s.palette);
+  const paletteQuery = useDialogs((s) => s.paletteQuery);
   return (
     <>
-      {palette && <Palette key={palette} mode={palette} />}
+      {palette && <Palette key={palette} mode={palette} initialQuery={paletteQuery} />}
       {panel === "about" && <AboutDialog />}
       {panel === "shortcuts" && <ShortcutsDialog />}
       {alert && (

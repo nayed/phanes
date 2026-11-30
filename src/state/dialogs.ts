@@ -26,10 +26,12 @@ interface DialogStore {
   alert: (AlertRequest & { resolve: (id: string) => void }) | null;
   panel: Panel | null;
   palette: PaletteMode | null;
+  /** What the palette's search field starts with. */
+  paletteQuery: string;
   toast: { id: number; message: string } | null;
 }
 
-export const useDialogs = create<DialogStore>(() => ({ alert: null, panel: null, palette: null, toast: null }));
+export const useDialogs = create<DialogStore>(() => ({ alert: null, panel: null, palette: null, paletteQuery: "", toast: null }));
 
 /** Show an alert dialog (libadwaita AdwAlertDialog style) and resolve with the chosen button id. */
 export function ask(request: AlertRequest): Promise<string> {
@@ -54,8 +56,8 @@ export function closePanel(): void {
   useDialogs.setState({ panel: null });
 }
 
-export function openPalette(mode: PaletteMode): void {
-  useDialogs.setState({ palette: mode });
+export function openPalette(mode: PaletteMode, query = ""): void {
+  useDialogs.setState({ palette: mode, paletteQuery: query });
 }
 
 export function closePalette(): void {

@@ -121,10 +121,11 @@ export function registerAllCommands(): void {
     },
     {
       // The banner's button when the file changed on disk; undo brings the discarded text back.
+      // Only then: it discards without asking (`:e` asks), so the palette shouldn't offer it otherwise.
       id: "file.reload",
       label: "Discard and Reload",
       run: () => discardAndReload(),
-      isEnabled: () => !!activeTab()?.path,
+      isEnabled: () => activeTab()?.disk === "changed",
     },
     { id: "tab.new", label: "New Document", shortcut: "Ctrl+T", run: () => newUntitledTab() },
     {

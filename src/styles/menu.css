@@ -240,6 +240,8 @@
   gap: 1px;
   max-height: calc(10 * 35px + 12px);
   padding: 6px;
+  /* Rows measure their offsetTop from the list, for keeping the highlighted one in view. */
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -260,6 +262,15 @@
   flex-shrink: 0;
   color: var(--muted);
 }
+/* A command's name: plain text, so its bold runs sit inline. */
+.palette-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A file: its name, then its folder, which takes what's left and gives way first. */
 .palette-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -268,15 +279,19 @@
   gap: 8px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+.palette-text b,
 .palette-label b {
   font-weight: 700;
 }
 .palette-name {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .palette-detail {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

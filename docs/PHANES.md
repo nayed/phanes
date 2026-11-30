@@ -200,9 +200,9 @@ A command-palette-style popover that opens above the colorscheme name, right-ali
 One popover for both (`src/components/Palette.tsx`), centered at the top of the window just under the header bar: the colorscheme picker's look (search field, list, hints bar), 560 px wide, 10 rows of 34 px before the list scrolls.
 
 - **Command palette** (`Shift+Ctrl+P`): every command of the registry available right now (disabled ones and those that need a tree item are left out), with its shortcut, and a check for toggles that are on; then the recent folders ("Open Recent Folder: ~/notes"). Commands whose label needs its menu are prefixed: "Color Scheme: Gruvbox", "Color Mode: Dark".
-- **Go to File** (`Ctrl+P`): every markdown file of the workspace, at any depth (the files the tree would show: no dotfiles, `.git` or `node_modules`; at most 20,000, from `list_markdown_files` in `fs.rs`), each as its name then its folder, muted. With nothing typed: the other open tabs first, then the rest by path. Without a workspace it says so.
-- Typing filters with a **fuzzy match** (`src/lib/fuzzy.ts`): the letters in order, not necessarily side by side, so "gtf" finds Go to File… and "fp" finds `blog/first-post.md`. Matches at word starts, side by side and in a file's own name (rather than its folders) rank first; matched letters are bold. At most 50 rows.
-- `↑` / `↓` (and Page Up / Page Down) move, `Enter` or a click runs or opens, `Escape` or a click elsewhere closes, and focus goes back where it was. In Go to File, typing `>` first switches to the command palette, as in other editors.
+- **Go to File** (`Ctrl+P`): every markdown file of the workspace, at any depth (the files the tree would show: no dotfiles, `.git` or `node_modules`; from `list_markdown_files` in `fs.rs`, which follows linked folders only when they lead inside the workspace and stops at 20,000 files or 10,000 folders), plus the open tabs' files, even outside the workspace. Each shows as its name then its folder, muted; a long name ends in "…" and its folder gives way first. With nothing typed: the other open tabs first, then the rest by path. Without a workspace, only open files can be found, and it says so. A file gone since the list was read shows a message instead of opening.
+- Typing filters with a **fuzzy match** (`src/lib/fuzzy.ts`): the letters in order, not necessarily side by side, so "rln" finds Relative Line Numbers and "fp" finds `blog/first-post.md`. Matches at word starts, side by side and in a file's own name (rather than its folders) rank first; matched letters are bold. At most 50 rows.
+- `↑` / `↓` (and Page Up / Page Down) move, `Enter` or a click runs or opens, `Escape` closes and puts focus back where it was; a click elsewhere closes and leaves focus where the click put it. Enter while an input method is composing text belongs to the input method. In Go to File, typing `>` first switches to the command palette, as in other editors (anything pasted after the `>` carries over).
 - Both shortcuts stay app shortcuts with Vim mode on.
 
 ### Changes made outside Phanes
@@ -348,7 +348,7 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `folder.new` | New Folder | `Shift+Ctrl+N` |
 | `file.save` | Save | `Ctrl+S` |
 | `file.saveAs` | Save As… | `Shift+Ctrl+S` |
-| `file.reload` | Discard and Reload (the banner's button; undo brings the discarded text back) | |
+| `file.reload` | Discard and Reload (the banner's button, enabled only while the banner shows; undo brings the discarded text back) | |
 | `item.rename` | Rename | `F2` |
 | `item.duplicate` | Duplicate | |
 | `item.copyPath` | Copy Path | `Shift+Ctrl+C` |

@@ -12,7 +12,7 @@ import {
 import { listMarkdownFiles } from "../lib/fs";
 import { fuzzyMatch, fuzzyMatchPath } from "../lib/fuzzy";
 import { basename, tildify } from "../lib/path";
-import { closePalette, openPalette, type PaletteMode } from "../state/dialogs";
+import { closePalette, openPalette, showToast, type PaletteMode } from "../state/dialogs";
 import { useSettings } from "../state/settings";
 import { activeTab, openFile, useTabs } from "../state/tabs";
 import { RECENT_SHOWN, useWorkspace } from "../state/workspace";
@@ -20,7 +20,11 @@ import { RECENT_SHOWN, useWorkspace } from "../state/workspace";
 /** Rows shown at most; typing narrows the rest down. */
 const MAX_ROWS = 50;
 
-/** Commands the palette leaves out: itself, and those that need a tree item. */
+/**
+ * Commands the palette leaves out: its own two, and Open Recent Folder, which
+ * needs a folder and is listed once per recent folder instead. (Commands that
+ * need a tree item are left out by their scope or because they're disabled.)
+ */
 const HIDDEN = new Set<CommandId>(["app.commandPalette", "file.quickOpen", "workspace.openRecent"]);
 
 interface Row {
@@ -74,8 +78,17 @@ function commandRows(): Row[] {
 /** A file as a row: its path relative to the workspace, the name standing out. */
 function fileRow(path: string, root: string | null, indices: number[] = []): Row {
   const relative = root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : tildify(path);
-  return { key: path, label: relative, indices, run: () => void openFile(path) };
+  return {
+    key: path,
+    label: relative,
+    indices,
+    // The file may have gone since the list was read: say so, as commands do.
+    run: () => void openFile(path).catch((err) => showToast(err instanceof Error ? err.message : String(err))),
+  };
 }
+
+/** Case-insensitive, natural order, as the tree sorts names. */
+const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 /**
  * The command palette (Shift+Ctrl+P) and Go to File (Ctrl+P), one popover
@@ -83,13 +96,15 @@ function fileRow(path: string, root: string | null, indices: number[] = []): Row
  * click to run, Escape or a click elsewhere to close. In Go to File, a `>`
  * typed first switches to commands, as in other editors.
  */
-export function Palette({ mode }: { mode: PaletteMode }) {
-  const [query, setQuery] = useState("");
+export function Palette({ mode, initialQuery = "" }: { mode: PaletteMode; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery);
   const [active, setActive] = useState(0);
   const [files, setFiles] = useState<string[] | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  /** False when a click elsewhere closed the palette: focus stays where that click put it. */
+  const restoreFocus = useRef(true);
   const root = useWorkspace((s) => s.root);
 
   // The commands as they are when the palette opens (enabled, checked).
@@ -111,6 +126,18 @@ export function Palette({ mode }: { mode: PaletteMode }) {
     };
   }, [mode, root]);
 
+  // Files to search: the open tabs' files (even outside the workspace) and the
+  // workspace's, without the active one, sorted once per opening.
+  const candidates = useMemo(() => {
+    if (mode !== "files") return { open: [] as string[], all: [] as string[] };
+    const tabs = useTabs.getState();
+    const current = activeTab(tabs)?.path ?? null;
+    const open = tabs.tabs.flatMap((t) => (t.path && t.path !== current ? [t.path] : []));
+    const openSet = new Set(open);
+    const rest = (files ?? []).filter((p) => p !== current && !openSet.has(p)).sort(collator.compare);
+    return { open, all: [...open, ...rest] };
+  }, [mode, files]);
+
   const rows = useMemo((): Row[] => {
     if (mode === "commands") {
       if (!query.trim()) return commands;
@@ -122,18 +149,9 @@ export function Palette({ mode }: { mode: PaletteMode }) {
         .sort((a, b) => b.score - a.score)
         .map((x) => x.row);
     }
-    // Files: open tabs (not the active one) first when nothing is typed.
-    const tabs = useTabs.getState();
-    const current = activeTab(tabs)?.path ?? null;
-    const all = files ?? [];
-    if (!query.trim()) {
-      const open = tabs.tabs.flatMap((t) => (t.path && t.path !== current ? [t.path] : []));
-      const rest = all
-        .filter((p) => p !== current && !open.includes(p))
-        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-      return [...open, ...rest].slice(0, MAX_ROWS).map((p) => fileRow(p, root));
-    }
-    return all
+    // Files: open tabs first when nothing is typed.
+    if (!query.trim()) return candidates.all.slice(0, MAX_ROWS).map((p) => fileRow(p, root));
+    return candidates.all
       .flatMap((path) => {
         const row = fileRow(path, root);
         const m = fuzzyMatchPath(query, row.label);
@@ -142,7 +160,7 @@ export function Palette({ mode }: { mode: PaletteMode }) {
       .sort((a, b) => b.score - a.score)
       .slice(0, MAX_ROWS)
       .map((x) => x.row);
-  }, [mode, query, commands, files, root]);
+  }, [mode, query, commands, candidates, root]);
 
   const highlighted = rows[Math.min(active, rows.length - 1)];
 
@@ -153,14 +171,16 @@ export function Palette({ mode }: { mode: PaletteMode }) {
     inputRef.current?.focus();
     return () => {
       resume();
-      previous?.focus?.();
+      if (restoreFocus.current) previous?.focus?.();
     };
   }, []);
 
   // Clicking elsewhere or leaving the window closes it.
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
-      if (!panelRef.current?.contains(e.target as Node)) closePalette();
+      if (panelRef.current?.contains(e.target as Node)) return;
+      restoreFocus.current = false;
+      closePalette();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("blur", closePalette);
@@ -187,6 +207,8 @@ export function Palette({ mode }: { mode: PaletteMode }) {
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Enter and the arrows belong to the input method while it composes text.
+    if (e.nativeEvent.isComposing) return;
     const count = rows.length;
     switch (e.key) {
       case "ArrowDown":
@@ -218,7 +240,7 @@ export function Palette({ mode }: { mode: PaletteMode }) {
 
   const onChange = (value: string) => {
     if (mode === "files" && value.startsWith(">")) {
-      openPalette("commands");
+      openPalette("commands", value.slice(1)); // what came after `>` (pasted) carries over
       return;
     }
     setQuery(value);
@@ -228,15 +250,15 @@ export function Palette({ mode }: { mode: PaletteMode }) {
   const label = mode === "commands" ? "Run a command" : "Go to a file";
   const Icon = mode === "commands" ? Terminal : FileText;
   const empty =
-    mode === "files" && files === null
-      ? "Looking for files…"
-      : mode === "files" && !root
-        ? "Open a folder to look for its files"
+    mode === "commands"
+      ? "No commands match"
+      : root && files === null
+        ? "Looking for files…"
         : query.trim()
-          ? mode === "commands"
-            ? "No commands match"
-            : "No files match"
-          : "No files";
+          ? "No files match"
+          : root
+            ? "No files"
+            : "Open a folder to look for its files";
 
   return createPortal(
     <div ref={panelRef} className="palette" role="dialog" aria-label={label} onKeyDown={onKeyDown}>
@@ -252,7 +274,7 @@ export function Palette({ mode }: { mode: PaletteMode }) {
           aria-label={label}
           aria-expanded="true"
           aria-controls="palette-list"
-          aria-activedescendant={highlighted ? `palette-${highlighted.key}` : undefined}
+          aria-activedescendant={highlighted ? `palette-row-${rows.indexOf(highlighted)}` : undefined}
           onChange={(e) => onChange(e.target.value)}
         />
       </label>
@@ -260,7 +282,7 @@ export function Palette({ mode }: { mode: PaletteMode }) {
         {rows.map((row, i) => (
           <div
             key={row.key}
-            id={`palette-${row.key}`}
+            id={`palette-row-${i}`}
             role="option"
             aria-selected={row === highlighted}
             className="palette-row"
@@ -270,7 +292,11 @@ export function Palette({ mode }: { mode: PaletteMode }) {
             onClick={() => choose(row)}
           >
             <Icon size={15} className="palette-icon" aria-hidden />
-            {mode === "files" ? <FileLabel row={row} /> : <Highlighted text={row.label} indices={row.indices} />}
+            {mode === "files" ? (
+              <FileLabel row={row} />
+            ) : (
+              <Highlighted text={row.label} indices={row.indices} className="palette-text" />
+            )}
             {row.checked !== undefined && (
               <span className="palette-check" aria-label={row.checked ? "On" : "Off"}>
                 {row.checked && <Check size={14} />}
@@ -303,7 +329,7 @@ export function Palette({ mode }: { mode: PaletteMode }) {
 }
 
 /** The label with its matched characters in bold. */
-function Highlighted({ text, indices, className = "palette-label" }: { text: string; indices: number[]; className?: string }) {
+function Highlighted({ text, indices, className }: { text: string; indices: number[]; className: string }) {
   const bold = new Set(indices);
   const parts: React.ReactNode[] = [];
   let run = "";
