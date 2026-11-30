@@ -2771,6 +2771,7 @@ dependencies = [
  "env_logger",
  "gtk",
  "notify",
+ "regex",
  "serde",
  "serde_json",
  "tauri",
