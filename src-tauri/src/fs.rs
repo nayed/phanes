@@ -354,7 +354,10 @@ pub struct SearchHit {
 
 #[derive(Serialize, Debug)]
 pub struct FileHits {
+    /// The path as the tree (or the tab) shows it.
     path: String,
+    /// Its real path: the same file can be reached through a linked folder.
+    real: String,
     hits: Vec<SearchHit>,
 }
 
@@ -368,6 +371,9 @@ pub struct SearchResults {
     truncated: bool,
     /// A newer search started; these results are partial.
     canceled: bool,
+    /// For a one-file search: the real paths it searched, matches or not.
+    /// The frontend drops their old results, under whatever path.
+    covered: Vec<String>,
 }
 
 /// Search the text of every markdown file of the workspace (the files Go to
@@ -420,6 +426,19 @@ fn inside_workspace(root: &Path, real_root: &Path, path: &Path) -> bool {
     real.is_some_and(|real| real.starts_with(real_root))
 }
 
+/// A file's real path (links resolved); for one not on disk yet, its
+/// folder's real path and its name.
+fn real_path_of(path: &str) -> String {
+    let p = Path::new(path);
+    if let Ok(real) = fs::canonicalize(p) {
+        return path_string(&real);
+    }
+    match (p.parent().and_then(|dir| fs::canonicalize(dir).ok()), p.file_name()) {
+        (Some(dir), Some(name)) => path_string(&dir.join(name)),
+        _ => path.to_string(),
+    }
+}
+
 /// Lines split as CodeMirror splits them (`\r\n`, `\r` or `\n`), so line
 /// numbers agree with the editor's.
 fn editor_lines(text: &str) -> Vec<&str> {
@@ -468,10 +487,13 @@ fn search_in(
     // One-file refreshes and unsaved tabs follow the walk's rule, so they
     // never add what a full search leaves out.
     let searchable = |path: &str| inside_workspace(root, &real_root, Path::new(path));
-    let mut paths = match only {
+    let mut paths: Vec<String> = match only {
         Some(list) => list.iter().filter(|p| searchable(p)).cloned().collect(),
         None => markdown_files_in(root, MAX_FILES, MAX_DIRS),
     };
+    if only.is_some() {
+        results.covered = paths.iter().map(|p| real_path_of(p)).collect();
+    }
     paths.sort_by_cached_key(|p| p.to_lowercase());
 
     // What to search: each file's path as results show it, and the editor's
@@ -537,7 +559,7 @@ fn search_in(
             hits.push(hit(i + 1, line, &matches));
         }
         if !hits.is_empty() {
-            found.push(FileHits { path: shown, hits });
+            found.push(FileHits { real: real_path_of(&shown), path: shown, hits });
         }
         if results.truncated {
             break;
@@ -1269,6 +1291,37 @@ mod tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// A file reached both directly and through a linked folder is one file:
+    /// results carry its real path, and a refresh says which real files it
+    /// covered, so the frontend replaces its old results whatever path they
+    /// were shown under. (From the pre-release bug hunt: it was listed twice.)
+    #[test]
+    fn a_linked_file_is_one_file_for_refreshes() {
+        let ws = std::env::temp_dir().join(format!("phanes-search-linked-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&ws);
+        fs::create_dir_all(ws.join("notes")).unwrap();
+        let ws = fs::canonicalize(&ws).unwrap();
+        fs::write(ws.join("notes/a.md"), "needle on disk\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(ws.join("notes"), ws.join("link")).unwrap();
+        let never = || false;
+        let real = path_string(&ws.join("notes/a.md"));
+
+        let full = search_in(&ws, "needle", &HashMap::new(), None, 100, &never).unwrap();
+        let walked = full.files[0].path.clone();
+        // The tab is open under the other path, with unsaved text.
+        let other = if walked.contains("/link/") { real.clone() } else { path_string(&ws.join("link/a.md")) };
+        let unsaved = HashMap::from([(other.clone(), "needle typed in the editor\n".to_string())]);
+        let only = vec![other.clone()];
+        let refresh = search_in(&ws, "needle", &unsaved, Some(&only), 100, &never).unwrap();
+        fs::remove_dir_all(&ws).unwrap();
+
+        assert_eq!(full.files.len(), 1);
+        assert_eq!(full.files[0].real, real);
+        assert_eq!(refresh.files[0].real, real);
+        assert_eq!(refresh.covered, vec![real]);
     }
 
     /// A one-file refresh searches only what the full search would: a file

@@ -152,14 +152,18 @@ async function runFiles(): Promise<void> {
 
 /** Results with those of `paths` replaced by `fresh`, in the same order as Rust's. */
 function merge(results: SearchResults, fresh: SearchResults, paths: string[]): SearchResults {
-  const replaced = new Set([...paths, ...fresh.files.map((f) => f.path)]);
-  const files = [...results.files.filter((f) => !replaced.has(f.path)), ...fresh.files].sort((a, b) => {
+  // By real path: the full search may have listed a file through a linked
+  // folder, and the refresh under the path its tab uses. Either way, one file.
+  const replaced = new Set([...fresh.covered, ...fresh.files.map((f) => f.real)]);
+  const asked = new Set(paths);
+  const kept = results.files.filter((f) => !replaced.has(f.real) && !asked.has(f.path));
+  const files = [...kept, ...fresh.files].sort((a, b) => {
     const x = a.path.toLowerCase();
     const y = b.path.toLowerCase();
     return x < y ? -1 : x > y ? 1 : 0;
   });
   const total = files.reduce((n, f) => n + f.hits.length, 0);
-  return { files, total, truncated: results.truncated, canceled: false };
+  return { files, total, truncated: results.truncated, canceled: false, covered: [] };
 }
 
 /* ---------- Opening a result ---------- */

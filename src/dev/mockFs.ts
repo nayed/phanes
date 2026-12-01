@@ -98,7 +98,8 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
       const extra = (unsaved ?? {}) as Record<string, string>;
       const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const re = new RegExp(escaped, q === q.toLowerCase() ? "gi" : "g");
-      const results = { files: [] as unknown[], total: 0, truncated: false, canceled: false };
+      // No links in the mock: a file's real path is its path.
+      const results = { files: [] as unknown[], total: 0, truncated: false, canceled: false, covered: onlyList ?? [] };
       if (!q.trim()) return results;
       const paths = [...files.keys()]
         .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))
@@ -128,7 +129,7 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
             },
           ];
         });
-        if (hits.length) results.files.push({ path, hits });
+        if (hits.length) results.files.push({ path, real: path, hits });
         results.total += hits.length;
       }
       return results;

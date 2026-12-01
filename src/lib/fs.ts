@@ -68,13 +68,16 @@ export interface SearchHit {
 }
 
 export interface SearchResults {
-  files: Array<{ path: string; hits: SearchHit[] }>;
+  /** `path` as the tree shows it; `real`, links resolved (one file can be reached two ways). */
+  files: Array<{ path: string; real: string; hits: SearchHit[] }>;
   /** Matching lines found (at most 2,000). */
   total: number;
   /** More lines matched than were returned. */
   truncated: boolean;
   /** A newer search started first; these results are partial. */
   canceled: boolean;
+  /** For a one-file search: the real paths searched, matches or not. */
+  covered: string[];
 }
 
 /**
