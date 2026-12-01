@@ -1018,6 +1018,10 @@ mod tests {
         fs::write(dir.join("ws/edited.md"), "two").unwrap();
         fs::write(dir.join("ws/drafts/new.md"), "new").unwrap();
         fs::write(dir.join("outside.md"), "two").unwrap();
+        // A tracked file rewritten unchanged, a second later than the index:
+        // a plain `git status` would refresh its stat info into the index.
+        std::thread::sleep(Duration::from_millis(1100));
+        fs::write(dir.join("ws/kept.md"), "one").unwrap();
         let index = fs::read(dir.join(".git/index")).unwrap();
 
         let ws = fs::canonicalize(dir.join("ws")).unwrap();
@@ -1032,8 +1036,11 @@ mod tests {
             got,
             vec![(format!("{top}/ws/drafts"), GitState::Untracked), (format!("{top}/ws/edited.md"), GitState::Modified)]
         );
-        // git status didn't rewrite the index (no loop with the watcher).
+        // Phanes' git status didn't rewrite the index (no loop with the watcher)…
         assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
+        // …where a plain one does: the case above was really exercised.
+        run(&["status", "--porcelain"]);
+        assert_ne!(fs::read(dir.join(".git/index")).unwrap(), index, "the test no longer makes git want to write");
         // Not a repository: no status.
         let plain = std::env::temp_dir().join(format!("phanes-git-test-plain-{}", std::process::id()));
         fs::create_dir_all(&plain).unwrap();
