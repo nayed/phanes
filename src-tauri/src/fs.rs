@@ -622,7 +622,14 @@ const MAX_REPOS: usize = 50;
 /// status must never rewrite `.git/index`, which Phanes watches (it would
 /// report a change, and so run again, in a loop).
 fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git")
+    let out = git_output(dir, args)?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// Run git in `dir` and return its output, whatever its exit code (None if
+/// git can't be started).
+fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
+    Command::new("git")
         .arg("-C")
         .arg(dir)
         .arg("--no-optional-locks")
@@ -631,8 +638,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .ok()?;
-    out.status.success().then_some(out.stdout)
+        .ok()
 }
 
 /// The git status of the workspace's files: of its repository, or, when it
@@ -702,21 +708,43 @@ fn repo_status(dir: &Path, linked: &[&str]) -> Option<(GitRepo, Vec<GitEntry>)> 
 /// config are theirs (git-lfs's filters, say) and count as safe, as does
 /// `core.fsmonitor = true`, git's built-in watcher. Included files count as
 /// the config that includes them (`--show-scope` reads includes).
+///
+/// The settings are read with `-z`: a value can hold newlines (`\n` in a
+/// config file), and git runs all of it, so it must be read whole, not line
+/// by line. Anything unexpected counts as unsafe.
 fn runs_repository_programs(dir: &Path) -> bool {
     let pattern = r"^(core\.fsmonitor|filter\..+\.(clean|process))$";
-    let Some(out) = git(dir, &["config", "--show-scope", "--get-regexp", pattern]) else {
-        return false; // nothing set (or no git)
+    let Some(out) = git_output(dir, &["config", "-z", "--show-scope", "--get-regexp", pattern]) else {
+        return false; // no git: no status will be read anyway
     };
-    String::from_utf8_lossy(&out).lines().any(|line| {
-        let Some((scope, setting)) = line.split_once('\t') else { return false };
-        let (key, value) = setting.split_once(' ').unwrap_or((setting, ""));
-        let repository_own = matches!(scope, "local" | "worktree");
+    match out.status.code() {
+        Some(0) => repository_settings_run_programs(&out.stdout),
+        Some(1) => false, // none of these settings anywhere
+        _ => true,        // a config git can't read: don't go further
+    }
+}
+
+/// `git config -z --show-scope --get-regexp` output: records ending in NUL,
+/// `scope`, then `key` and its value separated by a newline (no value: no newline).
+fn repository_settings_run_programs(raw: &[u8]) -> bool {
+    let mut fields = raw.split(|&b| b == 0);
+    while let Some(scope) = fields.next() {
+        if scope.is_empty() {
+            continue; // the end of the output
+        }
+        let Some(setting) = fields.next() else { return true };
+        let setting = String::from_utf8_lossy(setting);
+        let (key, value) = setting.split_once('\n').unwrap_or((&setting, ""));
+        let repository_own = matches!(scope, b"local" | b"worktree");
         let is_bool = matches!(
             value.to_ascii_lowercase().as_str(),
             "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0"
         );
-        repository_own && (key.starts_with("filter.") || !is_bool)
-    })
+        if repository_own && (key.starts_with("filter.") || !is_bool) {
+            return true;
+        }
+    }
+    false
 }
 
 /// `git status --porcelain=v1 -z` output: `XY path` entries separated by NUL,
@@ -1145,6 +1173,20 @@ mod tests {
     }
 
     #[test]
+    fn repository_settings_are_read_whole() {
+        // Values with newlines are read whole, and only the repository's own count.
+        assert!(repository_settings_run_programs(b"local\0core.fsmonitor\ntrue\ntouch X #\0"));
+        assert!(repository_settings_run_programs(b"worktree\0filter.lfs.clean\ngit-lfs clean\0"));
+        assert!(repository_settings_run_programs(b"local\0core.fsmonitor\n/hook\0"));
+        assert!(!repository_settings_run_programs(b"local\0core.fsmonitor\ntrue\0"));
+        assert!(!repository_settings_run_programs(b"local\0core.fsmonitor\0")); // no value: true
+        assert!(!repository_settings_run_programs(b"global\0filter.lfs.clean\ngit-lfs clean\0"));
+        assert!(!repository_settings_run_programs(b""));
+        // A scope without its setting: something's off, refuse.
+        assert!(repository_settings_run_programs(b"local"));
+    }
+
+    #[test]
     fn no_status_for_a_repository_whose_config_runs_programs() {
         if Command::new("git").arg("--version").output().is_err() {
             return;
@@ -1193,9 +1235,13 @@ mod tests {
         let filter = repo("filter", &[("filter.evil.clean", &hook_cmd)]);
         fs::write(base.join("included.cfg"), format!("[core]\n\tfsmonitor = {hook_cmd}\n")).unwrap();
         let included = repo("included", &[("include.path", &base.join("included.cfg").display().to_string())]);
+        // A value spread over two lines: its first line reads as a boolean,
+        // but git runs the whole value as a command.
+        let two_lines = format!("true\n{hook_cmd}");
+        let newline = repo("newline", &[("core.fsmonitor", &two_lines)]);
         let plain = repo("plain", &[("core.fsmonitor", "false")]);
 
-        for dir in [&fsmonitor, &filter, &included] {
+        for dir in [&fsmonitor, &filter, &included, &newline] {
             assert!(git_status_of(dir, &[]).is_none(), "{}", dir.display());
         }
         assert!(!ran.exists(), "a repository's program ran");
