@@ -650,13 +650,24 @@ fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
+/// How long a git call may take before it's stopped. A repository can make
+/// git wait forever (a config include that's a FIFO), and reads never
+/// overlap: one hung read would stop the git status for the whole session.
+const GIT_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Run git in `dir` and return its output, whatever its exit code (None if
-/// git can't be started). `GIT_NO_LAZY_FETCH`: in a partial clone, git would
-/// fetch a missing object on the spot, going on the network through the
-/// transport the repository's own config names (`core.sshCommand`…); with
-/// it, git fails instead, and the status is simply not shown.
+/// git can't be started or runs past `GIT_TIMEOUT`). `GIT_NO_LAZY_FETCH`: in
+/// a partial clone, git would fetch a missing object on the spot, going on
+/// the network through the transport the repository's own config names
+/// (`core.sshCommand`…); with it, git fails instead, and the status is simply
+/// not shown.
 fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
-    Command::new("git")
+    git_output_within(dir, args, GIT_TIMEOUT)
+}
+
+fn git_output_within(dir: &Path, args: &[&str], limit: Duration) -> Option<std::process::Output> {
+    use std::io::Read;
+    let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
         .arg("--no-optional-locks")
@@ -664,9 +675,31 @@ fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
-        .ok()
+        .spawn()
+        .ok()?;
+    // Read the output alongside, so a big status can't fill the pipe and stall git.
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        let _ = stdout.read_to_end(&mut out);
+        out
+    });
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let stdout = reader.join().ok()?;
+    Some(std::process::Output { status, stdout, stderr: Vec::new() })
 }
 
 /// The git status of the workspace's files: of its repository, or, when it
@@ -1221,6 +1254,35 @@ mod tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// A repository can make git wait forever (a config include that's a
+    /// FIFO, which an unpacked archive can hold): git is stopped after its
+    /// time limit instead of hanging the status for the rest of the session.
+    /// (From the pre-release bug hunt.)
+    #[test]
+    fn git_is_stopped_after_its_time_limit() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("phanes-git-hang-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        setup_git(&dir, &["init", "-q"]);
+        assert!(Command::new("mkfifo").arg(dir.join(".git/settings")).status().unwrap().success());
+        let mut config = fs::read_to_string(dir.join(".git/config")).unwrap();
+        config.push_str("[include]\n\tpath = settings\n");
+        fs::write(dir.join(".git/config"), config).unwrap();
+
+        let in_thread = dir.clone();
+        let result = finishes_within(5, move || git_output_within(&in_thread, &["config", "--list"], Duration::from_secs(1)).is_none());
+        // Unblock a git still reading the FIFO, if any, then clean up.
+        let writer = dir.join(".git/settings");
+        std::thread::spawn(move || drop(fs::OpenOptions::new().write(true).open(writer)));
+        std::thread::sleep(Duration::from_millis(50));
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(result, Some(true), "git ran past its time limit (or wasn't stopped)");
     }
 
     #[test]
