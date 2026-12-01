@@ -409,6 +409,17 @@ fn shown_in_tree(root: &Path, path: &Path) -> bool {
     visible && kind_of(path, false) == EntryKind::Markdown
 }
 
+/// Whether the full search would read `path`: the tree shows it, and it is
+/// really inside the workspace (the walk doesn't follow links out of it). A
+/// file not on disk yet (an unsaved new one) is judged by its folder.
+fn inside_workspace(root: &Path, real_root: &Path, path: &Path) -> bool {
+    if !shown_in_tree(root, path) {
+        return false;
+    }
+    let real = fs::canonicalize(path).ok().or_else(|| path.parent().and_then(|dir| fs::canonicalize(dir).ok()));
+    real.is_some_and(|real| real.starts_with(real_root))
+}
+
 /// Lines split as CodeMirror splits them (`\r\n`, `\r` or `\n`), so line
 /// numbers agree with the editor's.
 fn editor_lines(text: &str) -> Vec<&str> {
@@ -453,8 +464,12 @@ fn search_in(
         .case_insensitive(smart_case)
         .build()
         .map_err(|e| e.to_string())?;
+    let Ok(real_root) = fs::canonicalize(root) else { return Ok(results) };
+    // One-file refreshes and unsaved tabs follow the walk's rule, so they
+    // never add what a full search leaves out.
+    let searchable = |path: &str| inside_workspace(root, &real_root, Path::new(path));
     let mut paths = match only {
-        Some(list) => list.iter().filter(|p| shown_in_tree(root, Path::new(p))).cloned().collect(),
+        Some(list) => list.iter().filter(|p| searchable(p)).cloned().collect(),
         None => markdown_files_in(root, MAX_FILES, MAX_DIRS),
     };
     paths.sort_by_cached_key(|p| p.to_lowercase());
@@ -487,7 +502,7 @@ fn search_in(
     }
     for (path, text) in unsaved {
         let wanted = only.is_none_or(|list| list.contains(path));
-        if wanted && !used.contains(path) && shown_in_tree(root, Path::new(path)) {
+        if wanted && !used.contains(path) && searchable(path) {
             entries.push((path.clone(), Some(text)));
         }
     }
@@ -1254,6 +1269,37 @@ mod tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// A one-file refresh searches only what the full search would: a file
+    /// behind a link out of the workspace is left out by both. (From the
+    /// pre-release bug hunt.)
+    #[test]
+    fn a_refresh_skips_files_the_full_search_leaves_out() {
+        let dir = std::env::temp_dir().join(format!("phanes-search-outside-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (ws, outside) = (dir.join("ws"), dir.join("outside"));
+        fs::create_dir_all(&ws).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let ws = fs::canonicalize(&ws).unwrap();
+        fs::write(ws.join("in.md"), "needle inside\n").unwrap();
+        fs::write(outside.join("far.md"), "needle far away\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, ws.join("out")).unwrap();
+        let never = || false;
+        let far = path_string(&ws.join("out/far.md"));
+
+        let full = search_in(&ws, "needle", &HashMap::new(), None, 100, &never).unwrap();
+        let only = vec![far.clone()];
+        let refresh = search_in(&ws, "needle", &HashMap::new(), Some(&only), 100, &never).unwrap();
+        // An unsaved tab there isn't searched either.
+        let unsaved = HashMap::from([(far.clone(), "needle typed\n".to_string())]);
+        let with_tab = search_in(&ws, "needle", &unsaved, None, 100, &never).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert!(full.files.iter().all(|f| f.path != far), "precondition: the full search leaves it out");
+        assert!(refresh.files.is_empty(), "the refresh found a file the full search leaves out");
+        assert!(with_tab.files.iter().all(|f| f.path != far), "an unsaved tab behind the link was searched");
     }
 
     /// A repository can make git wait forever (a config include that's a
