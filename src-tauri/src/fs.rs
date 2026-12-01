@@ -599,11 +599,20 @@ pub struct GitRepo {
     git_dir: String,
 }
 
+/// A folder the tree shows through a link, and where it really is: git
+/// reports real paths, which the tree shows under the link.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct GitAlias {
+    shown: String,
+    real: String,
+}
+
 #[derive(Serialize, Debug)]
 pub struct GitStatus {
     /// The workspace's repository, or the repositories inside it.
     repos: Vec<GitRepo>,
     entries: Vec<GitEntry>,
+    aliases: Vec<GitAlias>,
 }
 
 /// The most repositories read inside a workspace that isn't one.
@@ -638,13 +647,16 @@ pub async fn git_status(root: String, dirs: Vec<String>) -> Result<Option<GitSta
 }
 
 fn git_status_of(root: &Path, dirs: &[String]) -> Option<GitStatus> {
-    if let Some((repo, entries)) = repo_status(root) {
-        return Some(GitStatus { repos: vec![repo], entries });
+    let aliases = aliases_of(dirs);
+    // Linked folders lead to real folders, which git must look at too.
+    let linked: Vec<&str> = aliases.iter().map(|a| a.real.as_str()).collect();
+    if let Some((repo, entries)) = repo_status(root, &linked) {
+        return Some(GitStatus { repos: vec![repo], entries, aliases });
     }
     // A folder of repositories (~/Code, say): each one the tree shows.
-    let mut status = GitStatus { repos: Vec::new(), entries: Vec::new() };
+    let mut status = GitStatus { repos: Vec::new(), entries: Vec::new(), aliases };
     for dir in dirs.iter().map(Path::new).filter(|d| d.join(".git").exists()).take(MAX_REPOS) {
-        if let Some((repo, entries)) = repo_status(dir) {
+        if let Some((repo, entries)) = repo_status(dir, &[]) {
             status.repos.push(repo);
             status.entries.extend(entries);
         }
@@ -652,8 +664,19 @@ fn git_status_of(root: &Path, dirs: &[String]) -> Option<GitStatus> {
     (!status.repos.is_empty()).then_some(status)
 }
 
-/// One repository's status, for the files under `dir` (its whole or a part).
-fn repo_status(dir: &Path) -> Option<(GitRepo, Vec<GitEntry>)> {
+/// The shown folders reached through a link, with their real path.
+fn aliases_of(dirs: &[String]) -> Vec<GitAlias> {
+    dirs.iter()
+        .filter_map(|shown| {
+            let real = path_string(&fs::canonicalize(shown).ok()?);
+            (real != *shown).then(|| GitAlias { shown: shown.clone(), real })
+        })
+        .collect()
+}
+
+/// One repository's status, for the files under `dir` (its whole or a part)
+/// and under the `linked` real folders that are in the same repository.
+fn repo_status(dir: &Path, linked: &[&str]) -> Option<(GitRepo, Vec<GitEntry>)> {
     let root = dir;
     let info = String::from_utf8(git(root, &["rev-parse", "--show-toplevel", "--absolute-git-dir"])?).ok()?;
     let mut lines = info.lines();
@@ -662,12 +685,12 @@ fn repo_status(dir: &Path) -> Option<(GitRepo, Vec<GitEntry>)> {
     if runs_repository_programs(root) {
         return None;
     }
-    // Only the workspace's part of the repository (`.`, from the workspace).
+    // Only the workspace's part of the repository (`.`, from the workspace),
+    // plus the real folders of linked ones inside the repository.
     // Submodules are left alone: each has a config of its own.
-    let raw = git(
-        root,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all", "--", "."],
-    )?;
+    let mut args = vec!["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all", "--", "."];
+    args.extend(linked.iter().filter(|real| Path::new(real).starts_with(&top)).copied());
+    let raw = git(root, &args)?;
     let entries = parse_porcelain(&raw, &top);
     Some((GitRepo { top, git_dir }, entries))
 }
@@ -1078,6 +1101,25 @@ mod tests {
         let plain = std::env::temp_dir().join(format!("phanes-git-test-plain-{}", std::process::id()));
         fs::create_dir_all(&plain).unwrap();
         assert!(git_status_of(&plain, &[]).is_none());
+        // A folder shown through a link: its real path, for git's paths.
+        #[cfg(unix)]
+        {
+            let link = plain.join("linked-ws");
+            std::os::unix::fs::symlink(dir.join("ws"), &link).unwrap();
+            let status = git_status_of(&ws, &[path_string(&link), path_string(&ws)]).unwrap();
+            assert_eq!(status.aliases, vec![GitAlias { shown: path_string(&link), real: path_string(&ws) }]);
+            fs::remove_file(&link).unwrap();
+            // A link inside the workspace to a folder of the repository outside it:
+            // that folder's changes are read too.
+            fs::create_dir_all(dir.join("elsewhere")).unwrap();
+            fs::write(dir.join("elsewhere/far.md"), "far").unwrap();
+            let inside_link = ws.join("far-link");
+            std::os::unix::fs::symlink(dir.join("elsewhere"), &inside_link).unwrap();
+            let status = git_status_of(&ws, &[path_string(&inside_link)]).unwrap();
+            let far = format!("{top}/elsewhere");
+            assert!(status.entries.iter().any(|e| e.path == far), "{:?}", status.entries);
+            fs::remove_file(&inside_link).unwrap();
+        }
         // A folder holding repositories (not one itself): those the tree shows.
         let plain = fs::canonicalize(&plain).unwrap();
         let inner = plain.join("inner");

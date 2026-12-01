@@ -92,8 +92,10 @@ export type GitState = "conflicted" | "modified" | "renamed" | "added" | "untrac
 export interface GitStatus {
   /** The workspace's repository, or the repositories inside it; `gitDir` is watched. */
   repos: Array<{ top: string; gitDir: string }>;
-  /** Changed paths (absolute); an untracked folder is listed instead of its files. */
+  /** Changed paths (absolute, real); an untracked folder is listed instead of its files. */
   entries: Array<{ path: string; state: GitState; isDir: boolean }>;
+  /** Shown folders reached through a link, and their real path: git's paths are real ones. */
+  aliases: Array<{ shown: string; real: string }>;
 }
 
 /**

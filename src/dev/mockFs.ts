@@ -74,8 +74,13 @@ let mockGitEntries: Array<{ path: string; state: string; isDir: boolean }> = [
   { path: `${MOCK_ROOT}/blog/first-post.md`, state: "untracked", isDir: false },
   { path: `${MOCK_ROOT}/projects/markdown-editor.md`, state: "conflicted", isDir: false },
 ];
-(window as unknown as Record<string, unknown>).__mockGit = (entries: typeof mockGitEntries) => {
+let mockGitAliases: Array<{ shown: string; real: string }> = [];
+(window as unknown as Record<string, unknown>).__mockGit = (
+  entries: typeof mockGitEntries,
+  aliases: typeof mockGitAliases = [],
+) => {
   mockGitEntries = entries;
+  mockGitAliases = aliases;
 };
 
 /** What the fake clipboard holds. */
@@ -129,10 +134,10 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
       return results;
     },
     // A sample repository status for the tree's tints; change it from the
-    // console with __mockGit([{ path, state, isDir }]) (then a change event).
+    // console with __mockGit([{ path, state, isDir }], [{ shown, real }]) (then a change event).
     git_status: ({ root }) =>
       String(root) === MOCK_ROOT
-        ? { repos: [{ top: MOCK_ROOT, gitDir: `${MOCK_ROOT}/.git` }], entries: mockGitEntries }
+        ? { repos: [{ top: MOCK_ROOT, gitDir: `${MOCK_ROOT}/.git` }], entries: mockGitEntries, aliases: mockGitAliases }
         : null,
     list_markdown_files: ({ root }) =>
       [...files.keys()]

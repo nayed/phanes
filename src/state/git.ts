@@ -77,6 +77,19 @@ function shownDirs(): string[] {
   return dirs;
 }
 
+/**
+ * Where the tree shows a path git reports (git's are real paths): the path
+ * itself, and the same file under each shown folder that links to a folder
+ * holding it.
+ */
+function shownPaths(path: string, aliases: Array<{ shown: string; real: string }>): string[] {
+  const paths = [path];
+  for (const { shown, real } of aliases) {
+    if (isInside(path, real)) paths.push(shown + path.slice(real.length));
+  }
+  return paths;
+}
+
 /** One read of the workspace's git status into the store. */
 async function readStatus(): Promise<void> {
   const root = useWorkspace.getState().root;
@@ -88,7 +101,10 @@ async function readStatus(): Promise<void> {
   const files = new Map<string, GitTint>();
   const folders = new Map<string, GitTint>();
   const untrackedDirs: string[] = [];
-  for (const entry of status?.entries ?? []) {
+  const entries = (status?.entries ?? []).flatMap((entry) =>
+    shownPaths(entry.path, status?.aliases ?? []).map((path) => ({ ...entry, path })),
+  );
+  for (const entry of entries) {
     const tint = tintOf(entry.state);
     if (entry.isDir) untrackedDirs.push(entry.path);
     else if (entry.state !== "deleted") files.set(entry.path, tint);
