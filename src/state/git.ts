@@ -42,43 +42,54 @@ export function gitTintOf(s: GitStore, path: string, isDir: boolean): GitTint | 
   return s.untrackedDirs.some((dir) => isInside(path, dir)) ? "untracked" : undefined;
 }
 
-let running: Promise<void> | null = null;
+let running = false;
 let again = false;
 let timer: number | undefined;
 
-/** Read the status now, or once the running read is done (reads never overlap). */
+/**
+ * Read the status now, or again once the running read is done: reads never
+ * overlap, and a request during one is never lost. The last check of
+ * `again` and clearing `running` happen together, with no await between, so
+ * no request can fall in a gap.
+ */
 async function refresh(): Promise<void> {
   if (running) {
     again = true;
-    return running;
+    return;
   }
-  running = (async () => {
+  running = true;
+  try {
     do {
       again = false;
-      const root = useWorkspace.getState().root;
-      const status = root ? await gitStatus(root).catch(() => null) : null;
-      if (useWorkspace.getState().root !== root) continue; // another workspace meanwhile
-      const files = new Map<string, GitTint>();
-      const folders = new Map<string, GitTint>();
-      const untrackedDirs: string[] = [];
-      for (const entry of status?.entries ?? []) {
-        const tint = tintOf(entry.state);
-        if (entry.isDir) untrackedDirs.push(entry.path);
-        else if (entry.state !== "deleted") files.set(entry.path, tint);
-        // Every folder up to the workspace shows the strongest tint inside.
-        for (let dir = entry.isDir ? entry.path : dirname(entry.path); root && isInside(dir, root) && dir !== root; dir = dirname(dir)) {
-          const had = folders.get(dir);
-          if (!had || RANK[tint] > RANK[had]) folders.set(dir, tint);
-        }
-      }
-      useGit.setState({ gitDir: status?.gitDir ?? null, files, folders, untrackedDirs });
+      await readStatus();
     } while (again);
-  })();
-  try {
-    await running;
   } finally {
-    running = null;
+    running = false;
   }
+}
+
+/** One read of the workspace's git status into the store. */
+async function readStatus(): Promise<void> {
+  const root = useWorkspace.getState().root;
+  const status = root ? await gitStatus(root).catch(() => null) : null;
+  if (useWorkspace.getState().root !== root) {
+    again = true; // another workspace meanwhile: read that one
+    return;
+  }
+  const files = new Map<string, GitTint>();
+  const folders = new Map<string, GitTint>();
+  const untrackedDirs: string[] = [];
+  for (const entry of status?.entries ?? []) {
+    const tint = tintOf(entry.state);
+    if (entry.isDir) untrackedDirs.push(entry.path);
+    else if (entry.state !== "deleted") files.set(entry.path, tint);
+    // Every folder up to the workspace shows the strongest tint inside.
+    for (let dir = entry.isDir ? entry.path : dirname(entry.path); root && isInside(dir, root) && dir !== root; dir = dirname(dir)) {
+      const had = folders.get(dir);
+      if (!had || RANK[tint] > RANK[had]) folders.set(dir, tint);
+    }
+  }
+  useGit.setState({ gitDir: status?.gitDir ?? null, files, folders, untrackedDirs });
 }
 
 function refreshSoon(): void {
