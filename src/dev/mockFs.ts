@@ -68,6 +68,16 @@ function installOutsideChanges(): void {
   };
 }
 
+let mockGitEntries: Array<{ path: string; state: string; isDir: boolean }> = [
+  { path: `${MOCK_ROOT}/notes.md`, state: "modified", isDir: false },
+  { path: `${MOCK_ROOT}/todo.md`, state: "added", isDir: false },
+  { path: `${MOCK_ROOT}/blog/first-post.md`, state: "untracked", isDir: false },
+  { path: `${MOCK_ROOT}/projects/markdown-editor.md`, state: "conflicted", isDir: false },
+];
+(window as unknown as Record<string, unknown>).__mockGit = (entries: typeof mockGitEntries) => {
+  mockGitEntries = entries;
+};
+
 /** What the fake clipboard holds. */
 let mockClipboard = "";
 
@@ -118,6 +128,12 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
       }
       return results;
     },
+    // A sample repository status for the tree's tints; change it from the
+    // console with __mockGit([{ path, state, isDir }]) (then a change event).
+    git_status: ({ root }) =>
+      String(root) === MOCK_ROOT
+        ? { top: MOCK_ROOT, gitDir: `${MOCK_ROOT}/.git`, entries: mockGitEntries }
+        : null,
     list_markdown_files: ({ root }) =>
       [...files.keys()]
         .filter((p) => p.startsWith(`${String(root)}/`) && /\.(md|markdown)$/i.test(p) && !p.includes("/."))

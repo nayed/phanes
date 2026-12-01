@@ -24,6 +24,7 @@ import { registerAllCommands } from "./commands/definitions";
 import { setCommandErrorReporter } from "./commands/registry";
 import { showToast } from "./state/dialogs";
 import { installDiskWatch } from "./state/diskChanges";
+import { installGit } from "./state/git";
 import { installSearch } from "./state/search";
 import { initSettings } from "./state/settings";
 import { installWindowButtons } from "./state/windowButtons";
@@ -43,6 +44,7 @@ async function start() {
   installVim();
   installDiskWatch();
   installSearch();
+  installGit();
   await Promise.all([installCloseHandler(), installMaximizeTracking(), installTitleBarStyle(), installWindowButtons()]);
 
   // No browser context menu (Reload, Inspect…) except inside text fields and the editor.

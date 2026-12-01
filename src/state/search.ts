@@ -13,6 +13,7 @@ import { getDocText, revealInEditor } from "../editor/documents";
 import { onFilesChanged, searchWorkspace, type SearchHit, type SearchResults } from "../lib/fs";
 import { isInside, isMarkdown } from "../lib/path";
 import { useEditorStatus } from "./editorStatus";
+import { useGit } from "./git";
 import { useSettings } from "./settings";
 import { activeTab, openFile, useTabs, type Tab } from "./tabs";
 import { useWorkspace } from "./workspace";
@@ -209,7 +210,11 @@ export function installSearch(): void {
     if (paths.length) refreshFiles(paths);
   });
   // Changes made outside Phanes: files again, or everything for a folder.
-  void onFilesChanged((paths) => {
+  void onFilesChanged((all) => {
+    // Git's own writes in .git (watched for the tree's git status) change no text.
+    const gitDir = useGit.getState().gitDir;
+    const paths = gitDir ? all.filter((p) => !isInside(p, gitDir)) : all;
+    if (!paths.length) return;
     if (paths.every(isMarkdown)) refreshFiles(paths);
     else {
       const { open, query } = useSearch.getState();

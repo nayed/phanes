@@ -1,0 +1,99 @@
+/**
+ * Git status tints in the tree (docs/PHANES.md, "Git status in the tree"):
+ * which files of the workspace are modified, added, untracked… and which
+ * folders hold such files. Read with the system's git (`git_status` in
+ * fs.rs) when the workspace opens, after changes (in the files or in `.git`,
+ * which diskChanges.ts watches) and when the window gets focus back.
+ */
+import { create } from "zustand";
+import { gitStatus, onFilesChanged, type GitState } from "../lib/fs";
+import { dirname, isInside } from "../lib/path";
+import { useWorkspace } from "./workspace";
+
+/** What a row shows: a file's own state, or a folder's strongest one inside. */
+export type GitTint = "conflicted" | "modified" | "added" | "untracked" | "renamed";
+
+interface GitStore {
+  /** The repository's `.git` folder, or null outside a repository. */
+  gitDir: string | null;
+  files: Map<string, GitTint>;
+  folders: Map<string, GitTint>;
+  /** Untracked folders: everything inside is untracked. */
+  untrackedDirs: string[];
+}
+
+export const useGit = create<GitStore>(() => ({
+  gitDir: null,
+  files: new Map(),
+  folders: new Map(),
+  untrackedDirs: [],
+}));
+
+/** Which tint wins in a folder: conflicts, then changes, then new files. */
+const RANK: Record<GitTint, number> = { conflicted: 4, modified: 3, renamed: 2, added: 1, untracked: 0 };
+
+/** A deleted file isn't in the tree; its folder shows it as a change. */
+const tintOf = (state: GitState): GitTint => (state === "deleted" ? "modified" : state);
+
+/** The tint of a tree row. */
+export function gitTintOf(s: GitStore, path: string, isDir: boolean): GitTint | undefined {
+  const own = isDir ? (s.folders.get(path) ?? s.files.get(path)) : s.files.get(path);
+  if (own) return own;
+  return s.untrackedDirs.some((dir) => isInside(path, dir)) ? "untracked" : undefined;
+}
+
+let running: Promise<void> | null = null;
+let again = false;
+let timer: number | undefined;
+
+/** Read the status now, or once the running read is done (reads never overlap). */
+async function refresh(): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    do {
+      again = false;
+      const root = useWorkspace.getState().root;
+      const status = root ? await gitStatus(root).catch(() => null) : null;
+      if (useWorkspace.getState().root !== root) continue; // another workspace meanwhile
+      const files = new Map<string, GitTint>();
+      const folders = new Map<string, GitTint>();
+      const untrackedDirs: string[] = [];
+      for (const entry of status?.entries ?? []) {
+        const tint = tintOf(entry.state);
+        if (entry.isDir) untrackedDirs.push(entry.path);
+        else if (entry.state !== "deleted") files.set(entry.path, tint);
+        // Every folder up to the workspace shows the strongest tint inside.
+        for (let dir = entry.isDir ? entry.path : dirname(entry.path); root && isInside(dir, root) && dir !== root; dir = dirname(dir)) {
+          const had = folders.get(dir);
+          if (!had || RANK[tint] > RANK[had]) folders.set(dir, tint);
+        }
+      }
+      useGit.setState({ gitDir: status?.gitDir ?? null, files, folders, untrackedDirs });
+    } while (again);
+  })();
+  try {
+    await running;
+  } finally {
+    running = null;
+  }
+}
+
+function refreshSoon(): void {
+  window.clearTimeout(timer);
+  timer = window.setTimeout(() => void refresh(), 300);
+}
+
+/** Start following the git status. Once, at startup. */
+export function installGit(): void {
+  useWorkspace.subscribe((s, prev) => {
+    if (s.root === prev.root) return;
+    useGit.setState({ gitDir: null, files: new Map(), folders: new Map(), untrackedDirs: [] });
+    void refresh();
+  });
+  void onFilesChanged(() => refreshSoon());
+  window.addEventListener("focus", refreshSoon);
+  void refresh();
+}

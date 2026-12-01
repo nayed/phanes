@@ -97,6 +97,33 @@
   text-overflow: ellipsis;
 }
 
+/*
+ * Git status (state/git.ts): the name in the state's color, then its letter
+ * (a dot for a folder holding changes) at the end of the row, so color isn't
+ * the only sign. The open file keeps its link color; its letter stays.
+ */
+.tree-row[data-git="modified"] {
+  --git-tint: var(--git-modified);
+}
+.tree-row[data-git="added"],
+.tree-row[data-git="untracked"],
+.tree-row[data-git="renamed"] {
+  --git-tint: var(--git-new);
+}
+.tree-row[data-git="conflicted"] {
+  --git-tint: var(--git-conflicted);
+}
+.tree-row[data-git]:not([data-active]) .tree-name {
+  color: var(--git-tint);
+}
+.tree-git {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--git-tint);
+  font: 600 11px var(--font-mono);
+}
+
 .sidebar-empty {
   padding: 24px 16px;
   display: flex;

@@ -121,6 +121,9 @@ Dragging the header moves the window; double-clicking it toggles maximize.
   - Right-clicking empty space in the tree offers New File and New Folder at the workspace root.
 - The menu is a GNOME-style popover: 12 px radius, 6 px padding, 32 px items, a separator between groups, shortcuts right-aligned in the muted color. It is keyboard-navigable (arrows, Enter, Escape).
 - Refresh the tree after any change Phanes makes, and after changes made outside it (see [Changes made outside Phanes](#changes-made-outside-phanes)).
+- **Git status** (`src/state/git.ts`, `git_status` in `src-tauri/src/fs.rs`): when the workspace is in a git repository, a changed file's name takes its state's color and ends with its letter, like other editors: **M** modified, **A** added, **U** untracked, **R** renamed, **C** conflicted (with a tooltip and spoken label: "Modified"…). A folder holding changes shows the strongest of them inside (conflicted, then modified, then new) in its name's color and a dot ("Has modified files"); a deleted file counts as a change to its folder; an untracked folder makes everything in it untracked. The open file keeps its link color; its letter stays. Colors: `--git-new` (added, untracked, renamed), `--git-modified`, `--git-conflicted`.
+  - Read with the system's `git` (no library): `git --no-optional-locks status --porcelain=v1 -z --untracked-files=normal -- .` from the workspace, so only its part of the repository. `--no-optional-locks` keeps git from rewriting `.git/index`, which Phanes watches; it would otherwise report a change, read again, and loop. No repository, or no git installed: no tints, nothing else changes. In an AppImage, git runs through the wrapper that gives it the system's environment (`appimage.rs`).
+  - Read when the workspace opens, 300 ms after any change the watcher reports, and when the window gets focus back. The repository's `.git` folder is watched too (non-recursively), so a commit, stage or checkout made in a terminal updates the tints. Reads never overlap; a change during one reads again after it.
 - Remember the last workspace and reopen it on launch when no argument is given.
 
 ### Tabs
@@ -310,6 +313,8 @@ GitHub alert colors:
 | Warning | `#9a6700` | `#d29922` |
 | Caution | `#d1242f` | `#f85149` |
 
+Git status colors in the tree are these alert colors (Tip, Warning, Caution), each adjusted in every colorscheme until it reaches 4.5:1 on the sidebar, a highlighted row and a hovered row: `--git-new`, `--git-modified`, `--git-conflicted`. For GitHub Default: `#1a7e36` / `#956400` / `#d1242f` light, `#3fb950` / `#d29922` / `#fa7771` dark.
+
 Keep text contrast at least 4.5:1 against its background when adding colors.
 
 ### Type
@@ -398,7 +403,6 @@ Do not build these now. The foundations above are there so each one is an additi
 - Outline panel (document headings) as a second sidebar tab.
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.
 - Focus mode: hide sidebar and tabs, dim everything but the current paragraph.
-- Git status tints in the tree.
 - More colorschemes: Tokyo Night, Nord.
 - Single-instance: `phanes file.md` while Phanes is running opens a tab in the existing window.
 

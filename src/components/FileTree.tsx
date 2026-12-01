@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { vimMove, type VimMove } from "../app/vimKeys";
 import { setTreeContextProvider } from "../commands/keybindings";
+import { gitTintOf, useGit, type GitTint } from "../state/git";
 import type { CommandContext } from "../commands/registry";
 import { dirname, extname } from "../lib/path";
 import { cancelRename, commitRename } from "../state/fileOps";
@@ -36,6 +37,7 @@ export function FileTree({ activePath, onOpenFile }: Props) {
     useWorkspace.setState({ menuTarget: null });
   }, []);
   const rows = useMemo(() => visibleRows({ root, children, expanded }), [root, children, expanded]);
+  const git = useGit();
   const treeRef = useRef<HTMLDivElement>(null);
 
   // The row that takes Tab focus: the selection, else the active file, else the first row.
@@ -154,6 +156,7 @@ export function FileTree({ activePath, onOpenFile }: Props) {
         const isDir = entry.kind === "directory";
         const Icon = isDir ? Folder : entry.kind === "image" ? Image : FileText;
         const active = entry.path === activePath;
+        const tint = gitTintOf(git, entry.path, isDir);
         return (
           <div
             key={entry.path}
@@ -167,6 +170,7 @@ export function FileTree({ activePath, onOpenFile }: Props) {
             className="tree-row"
             data-active={active || undefined}
             data-menu-target={entry.path === menuTarget || undefined}
+            data-git={tint}
             style={{ paddingLeft: 6 + depth * 18 }}
             onFocus={() => entry.path !== selected && useWorkspace.setState({ selected: entry.path })}
             onClick={() => {
@@ -184,6 +188,11 @@ export function FileTree({ activePath, onOpenFile }: Props) {
             ) : (
               <span className="tree-name" onPointerEnter={showFullNameIfCut}>
                 {entry.name}
+              </span>
+            )}
+            {tint && (
+              <span className="tree-git" title={gitTitle(tint, isDir)} aria-label={gitTitle(tint, isDir)}>
+                {isDir ? "•" : GIT_LETTERS[tint]}
               </span>
             )}
           </div>
@@ -289,3 +298,25 @@ const VIM_TREE_KEYS: Partial<Record<VimMove, string>> = {
   left: "ArrowLeft",
   right: "ArrowRight",
 };
+
+/** A file's git state as a letter after its name, as other editors show it. */
+const GIT_LETTERS: Record<GitTint, string> = {
+  modified: "M",
+  added: "A",
+  untracked: "U",
+  renamed: "R",
+  conflicted: "C",
+};
+
+const GIT_WORDS: Record<GitTint, string> = {
+  modified: "Modified",
+  added: "Added",
+  untracked: "Untracked",
+  renamed: "Renamed",
+  conflicted: "Conflicted",
+};
+
+/** The tooltip (and spoken label) of a row's git mark. */
+function gitTitle(tint: GitTint, isDir: boolean): string {
+  return isDir ? `Has ${GIT_WORDS[tint].toLowerCase()} files` : GIT_WORDS[tint];
+}

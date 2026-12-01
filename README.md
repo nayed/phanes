@@ -64,6 +64,7 @@ Optional: turn it on from the **Vim** toggle in the status bar or the main menu 
 - Opens a folder as a **file tree**, with markdown files and images, folders first. Hidden files, `.git` and `node_modules` are left out.
 - Remembers which folders were expanded.
 - Follows changes made outside Phanes: files added, removed or renamed in GNOME Files or by `git` show up by themselves.
+- **Git status**: in a git repository, changed files are colored and marked like in other editors (**M** modified, **A** added, **U** untracked, **R** renamed, **C** conflicted), and folders holding changes show a dot. Commits made in a terminal show up by themselves.
 - **Recent Folders** in the main menu switches back to the last 5 folders you opened.
 - **Right-click menu**:
   - New File and New Folder, with inline naming.

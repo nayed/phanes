@@ -69,6 +69,11 @@
   --alert-warning: #9a6700;
   --alert-caution: #d1242f;
 
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #1a7e36;
+  --git-modified: #956400;
+  --git-conflicted: #d1242f;
+
   --selection: rgba(9, 105, 218, 0.2);
   --search-match: rgba(212, 167, 44, 0.4);
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.2);
@@ -117,6 +122,11 @@
   --alert-important: #ab7df8;
   --alert-warning: #d29922;
   --alert-caution: #f85149;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #3fb950;
+  --git-modified: #d29922;
+  --git-conflicted: #fa7771;
 
   --selection: rgba(56, 139, 253, 0.3);
   --search-match: rgba(187, 128, 9, 0.45);
@@ -171,6 +181,11 @@
   --alert-warning: #926219;
   --alert-caution: #9d0006;
 
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #5f5c0d;
+  --git-modified: #795115;
+  --git-conflicted: #9d0006;
+
   --selection: rgba(7, 102, 120, 0.2);
   --search-match: rgba(215, 153, 33, 0.4);
   --shadow-raised: 0 1px 2px rgba(40, 40, 40, 0.2);
@@ -222,6 +237,11 @@
   --alert-important: #d3869b;
   --alert-warning: #fabd2f;
   --alert-caution: #fb5841;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #b8bb26;
+  --git-modified: #fabd2f;
+  --git-conflicted: #fd998b;
 
   --selection: rgba(131, 165, 152, 0.3);
   --search-match: rgba(250, 189, 47, 0.35);
@@ -275,6 +295,11 @@
   --alert-warning: #915c13;
   --alert-caution: #ce0f38;
 
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #2b6b1d;
+  --git-modified: #845411;
+  --git-conflicted: #bb0e33;
+
   --selection: rgba(30, 102, 245, 0.18);
   --search-match: rgba(223, 142, 29, 0.35);
   --shadow-raised: 0 1px 2px rgba(76, 79, 105, 0.2);
@@ -326,6 +351,11 @@
   --alert-important: #cba6f7;
   --alert-warning: #f9e2af;
   --alert-caution: #f38ba8;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #a6e3a1;
+  --git-modified: #f9e2af;
+  --git-conflicted: #f59eb6;
 
   --selection: rgba(137, 180, 250, 0.25);
   --search-match: rgba(249, 226, 175, 0.3);
@@ -380,6 +410,11 @@
   --alert-warning: #8c6500;
   --alert-caution: #bc413e;
 
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #606d01;
+  --git-modified: #866100;
+  --git-conflicted: #b63f3c;
+
   --selection: rgba(58, 148, 197, 0.2);
   --search-match: rgba(223, 160, 0, 0.3);
   --shadow-raised: 0 1px 2px rgba(92, 106, 114, 0.22);
@@ -431,6 +466,11 @@
   --alert-important: #d699b6;
   --alert-warning: #dbbc7f;
   --alert-caution: #e67e80;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #b1c78e;
+  --git-modified: #dbbc7f;
+  --git-conflicted: #efaeaf;
 
   --selection: rgba(127, 187, 179, 0.25);
   --search-match: rgba(219, 188, 127, 0.3);
@@ -485,6 +525,11 @@
   --alert-warning: #a35219;
   --alert-caution: #d10f3c;
 
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #106647;
+  --git-modified: #8c4716;
+  --git-conflicted: #b20d33;
+
   --selection: rgba(232, 74, 114, 0.2);
   --search-match: rgba(247, 125, 38, 0.3);
   --shadow-raised: 0 1px 2px rgba(26, 28, 35, 0.2);
@@ -536,6 +581,11 @@
   --alert-important: #b877db;
   --alert-warning: #fac29a;
   --alert-caution: #ea5b7c;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #29d398;
+  --git-modified: #fac29a;
+  --git-conflicted: #ed6f8c;
 
   --selection: rgba(233, 86, 120, 0.25);
   --search-match: rgba(250, 183, 149, 0.3);
