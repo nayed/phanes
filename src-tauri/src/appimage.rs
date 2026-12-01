@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 
 /// Programs from the system that Phanes (through its libraries) starts.
-const WRAPPED: &[&str] = &["zenity", "xdg-open"];
+const WRAPPED: &[&str] = &["zenity", "xdg-open", "git"];
 
 /// Variables the AppImage sets for its bundled libraries, removed for them.
 /// PATH and XDG_DATA_DIRS are kept without the AppImage's entries instead.

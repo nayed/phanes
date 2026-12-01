@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -565,6 +566,108 @@ fn hit(line_number: usize, line: &str, matches: &[(usize, usize)]) -> SearchHit 
     }
 }
 
+/* ---------- Git status ---------- */
+
+/// A changed path's state, as the tree tints it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GitState {
+    Conflicted,
+    Modified,
+    Renamed,
+    Added,
+    Untracked,
+    Deleted,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitEntry {
+    /// Absolute path.
+    path: String,
+    state: GitState,
+    /// An untracked folder: git lists it instead of each file in it.
+    is_dir: bool,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GitStatus {
+    /// The repository's top folder.
+    top: String,
+    /// Its `.git` folder, watched so commits and stages made elsewhere show.
+    git_dir: String,
+    entries: Vec<GitEntry>,
+}
+
+/// Run git in `dir`, its output when it succeeds. `--no-optional-locks`: git
+/// status must never rewrite `.git/index`, which Phanes watches (it would
+/// report a change, and so run again, in a loop).
+fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .arg("--no-optional-locks")
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// The git status of the workspace's files, or None when it isn't in a
+/// repository (or git isn't installed). Off the main thread: a big
+/// repository takes a moment.
+#[tauri::command]
+pub async fn git_status(root: String) -> Result<Option<GitStatus>> {
+    tauri::async_runtime::spawn_blocking(move || git_status_of(Path::new(&root)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn git_status_of(root: &Path) -> Option<GitStatus> {
+    let info = String::from_utf8(git(root, &["rev-parse", "--show-toplevel", "--absolute-git-dir"])?).ok()?;
+    let mut lines = info.lines();
+    let top = lines.next()?.to_string();
+    let git_dir = lines.next()?.to_string();
+    // Only the workspace's part of the repository (`.`, from the workspace).
+    let raw = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--", "."])?;
+    Some(GitStatus { entries: parse_porcelain(&raw, &top), top, git_dir })
+}
+
+/// `git status --porcelain=v1 -z` output: `XY path` entries separated by NUL,
+/// paths relative to the repository's top; a rename is followed by its old
+/// path. X is the index (staged), Y the working tree.
+fn parse_porcelain(raw: &[u8], top: &str) -> Vec<GitEntry> {
+    let mut entries = Vec::new();
+    let mut fields = raw.split(|&b| b == 0).filter(|f| !f.is_empty());
+    while let Some(field) = fields.next() {
+        if field.len() < 4 {
+            continue;
+        }
+        let (x, y) = (field[0], field[1]);
+        if matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C') {
+            fields.next(); // the old path
+        }
+        let state = match (x, y) {
+            (b'?', b'?') => GitState::Untracked,
+            (b'!', b'!') => continue,
+            (b'D', b'D') | (b'A', b'A') | (b'U', _) | (_, b'U') => GitState::Conflicted,
+            (b'D', _) | (_, b'D') => GitState::Deleted,
+            (b'R' | b'C', _) | (_, b'R' | b'C') => GitState::Renamed,
+            (b'A', _) => GitState::Added,
+            _ => GitState::Modified, // M or T, staged or not
+        };
+        let relative = String::from_utf8_lossy(&field[3..]);
+        let is_dir = relative.ends_with('/');
+        let path = format!("{}/{}", top.trim_end_matches('/'), relative.trim_end_matches('/'));
+        entries.push(GitEntry { path, state, is_dir });
+    }
+    entries
+}
+
 /// Make a folder the workspace: check it, return its canonical path, and let
 /// the preview load its images through the asset protocol.
 #[tauri::command]
@@ -831,6 +934,81 @@ mod tests {
         assert_eq!(h.ranges.len(), 1);
         let [from, to] = h.ranges[0];
         assert_eq!(to - from, 300);
+    }
+
+    #[test]
+    fn porcelain_status_is_read_into_states() {
+        let raw = b"?? notes/new.md\0 M a.md\0MM b.md\0A  c.md\0R  d.md\0old-d.md\0 D e.md\0UU f.md\0?? drafts/\0";
+        let got: Vec<(String, GitState, bool)> = parse_porcelain(raw, "/repo")
+            .into_iter()
+            .map(|e| (e.path, e.state, e.is_dir))
+            .collect();
+        let want = vec![
+            ("/repo/notes/new.md", GitState::Untracked, false),
+            ("/repo/a.md", GitState::Modified, false),
+            ("/repo/b.md", GitState::Modified, false),
+            ("/repo/c.md", GitState::Added, false),
+            ("/repo/d.md", GitState::Renamed, false),
+            ("/repo/e.md", GitState::Deleted, false),
+            ("/repo/f.md", GitState::Conflicted, false),
+            ("/repo/drafts", GitState::Untracked, true),
+        ];
+        let want: Vec<(String, GitState, bool)> = want.into_iter().map(|(p, s, d)| (p.to_string(), s, d)).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn git_status_of_a_real_repository() {
+        let dir = std::env::temp_dir().join(format!("phanes-git-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("ws/drafts")).unwrap();
+        let run = |args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(&dir)
+                .args(["-c", "user.name=Phanes", "-c", "user.email=phanes@example.com", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            assert!(ok, "git {args:?}");
+        };
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // no git here: nothing to test
+        }
+        run(&["init", "-q"]);
+        fs::write(dir.join("ws/kept.md"), "one").unwrap();
+        fs::write(dir.join("ws/edited.md"), "one").unwrap();
+        fs::write(dir.join("outside.md"), "one").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-q", "-m", "first"]);
+        fs::write(dir.join("ws/edited.md"), "two").unwrap();
+        fs::write(dir.join("ws/drafts/new.md"), "new").unwrap();
+        fs::write(dir.join("outside.md"), "two").unwrap();
+        let index = fs::read(dir.join(".git/index")).unwrap();
+
+        let ws = fs::canonicalize(dir.join("ws")).unwrap();
+        let status = git_status_of(&ws).expect("a repository");
+        let top = path_string(&fs::canonicalize(&dir).unwrap());
+        assert_eq!(status.top, top);
+        assert_eq!(status.git_dir, format!("{top}/.git"));
+        let mut got: Vec<(String, GitState)> = status.entries.into_iter().map(|e| (e.path, e.state)).collect();
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        // Only the workspace's part: outside.md is left out.
+        assert_eq!(
+            got,
+            vec![(format!("{top}/ws/drafts"), GitState::Untracked), (format!("{top}/ws/edited.md"), GitState::Modified)]
+        );
+        // git status didn't rewrite the index (no loop with the watcher).
+        assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
+        // Not a repository: no status.
+        let plain = std::env::temp_dir().join(format!("phanes-git-test-plain-{}", std::process::id()));
+        fs::create_dir_all(&plain).unwrap();
+        assert!(git_status_of(&plain).is_none());
+        fs::remove_dir_all(&plain).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

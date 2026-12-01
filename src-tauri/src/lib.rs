@@ -76,6 +76,7 @@ pub fn run() {
             fs::watch_dirs,
             fs::list_markdown_files,
             fs::search_workspace,
+            fs::git_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Phanes");
