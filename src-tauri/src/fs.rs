@@ -799,7 +799,8 @@ fn parse_porcelain(raw: &[u8], top: &str) -> Vec<GitEntry> {
             (b'D', b'D') | (b'A', b'A') | (b'U', _) | (_, b'U') => GitState::Conflicted,
             (b'D', _) | (_, b'D') => GitState::Deleted,
             (b'R' | b'C', _) | (_, b'R' | b'C') => GitState::Renamed,
-            (b'A', _) => GitState::Added,
+            // A staged new file; or ` A`, a file marked with `git add -N` (intent to add).
+            (b'A', _) | (_, b'A') => GitState::Added,
             _ => GitState::Modified, // M or T, staged or not
         };
         let relative = String::from_utf8_lossy(&field[3..]);
@@ -1080,7 +1081,7 @@ mod tests {
 
     #[test]
     fn porcelain_status_is_read_into_states() {
-        let raw = b"?? notes/new.md\0 M a.md\0MM b.md\0A  c.md\0R  d.md\0old-d.md\0 D e.md\0UU f.md\0?? drafts/\0";
+        let raw = b"?? notes/new.md\0 M a.md\0MM b.md\0A  c.md\0R  d.md\0old-d.md\0 D e.md\0UU f.md\0?? drafts/\0 A g.md\0";
         let got: Vec<(String, GitState, bool)> = parse_porcelain(raw, "/repo")
             .into_iter()
             .map(|e| (e.path, e.state, e.is_dir))
@@ -1094,6 +1095,8 @@ mod tests {
             ("/repo/e.md", GitState::Deleted, false),
             ("/repo/f.md", GitState::Conflicted, false),
             ("/repo/drafts", GitState::Untracked, true),
+            // `git add -N` (intent to add): the A is in the worktree column.
+            ("/repo/g.md", GitState::Added, false),
         ];
         let want: Vec<(String, GitState, bool)> = want.into_iter().map(|(p, s, d)| (p.to_string(), s, d)).collect();
         assert_eq!(got, want);
@@ -1218,6 +1221,28 @@ mod tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}");
         String::from_utf8(out.stdout).unwrap()
+    }
+
+    #[test]
+    fn an_intent_to_add_file_is_added() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("phanes-git-ita-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        setup_git(&dir, &["init", "-q"]);
+        fs::write(dir.join("a.md"), "one\n").unwrap();
+        setup_git(&dir, &["add", "."]);
+        setup_git(&dir, &["commit", "-q", "--no-verify", "-m", "a"]);
+        fs::write(dir.join("new.md"), "new\n").unwrap();
+        setup_git(&dir, &["add", "-N", "new.md"]);
+        let status = git_status_of(&dir, &[]).expect("a repository");
+        let new = path_string(&dir.join("new.md"));
+        let state = status.entries.iter().find(|e| e.path == new).map(|e| e.state);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(state, Some(GitState::Added));
     }
 
     /// In a partial clone, `git status` fetches a missing object on the spot
