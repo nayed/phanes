@@ -191,8 +191,11 @@ export function FileTree({ activePath, onOpenFile }: Props) {
               </span>
             )}
             {tint && (
-              <span className="tree-git" title={gitTitle(tint, isDir)} aria-label={gitTitle(tint, isDir)}>
-                {isDir ? "•" : GIT_LETTERS[tint]}
+              // The letter is for the eye; screen readers get the word (aria-label
+              // isn't read on a plain span).
+              <span className="tree-git" title={gitTitle(tint, isDir)}>
+                <span aria-hidden>{isDir ? "•" : GIT_LETTERS[tint]}</span>
+                <span className="visually-hidden">{`, ${gitTitle(tint, isDir)}`}</span>
               </span>
             )}
           </div>
