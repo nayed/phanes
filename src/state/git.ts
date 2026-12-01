@@ -45,6 +45,11 @@ export function gitTintOf(s: GitStore, path: string, isDir: boolean): GitTint | 
 let running = false;
 let again = false;
 let timer: number | undefined;
+let focusTimer: number | undefined;
+/** When the last read finished. */
+let lastRead = 0;
+/** Window focus reads at most this often (a big repository's status takes a while). */
+const FOCUS_INTERVAL_MS = 5000;
 
 /**
  * Read the status now, or again once the running read is done: reads never
@@ -65,6 +70,7 @@ async function refresh(): Promise<void> {
     } while (again);
   } finally {
     running = false;
+    lastRead = Date.now();
   }
 }
 
@@ -122,6 +128,21 @@ function refreshSoon(): void {
   timer = window.setTimeout(() => void refresh(), 300);
 }
 
+/**
+ * The window got focus back: something may have changed where the watcher
+ * doesn't look. Read again, but not more than once every few seconds
+ * (switching windows back and forth); a focus too soon reads when the
+ * interval is up.
+ */
+function refreshOnFocus(): void {
+  if (focusTimer !== undefined) return; // one already waits
+  const wait = Math.max(0, lastRead + FOCUS_INTERVAL_MS - Date.now());
+  focusTimer = window.setTimeout(() => {
+    focusTimer = undefined;
+    void refresh();
+  }, Math.max(wait, 300));
+}
+
 /** Start following the git status. Once, at startup. */
 export function installGit(): void {
   useWorkspace.subscribe((s, prev) => {
@@ -134,6 +155,6 @@ export function installGit(): void {
     if (s.root === prev.root && s.expanded !== prev.expanded) refreshSoon();
   });
   void onFilesChanged(() => refreshSoon());
-  window.addEventListener("focus", refreshSoon);
+  window.addEventListener("focus", refreshOnFocus);
   void refresh();
 }
