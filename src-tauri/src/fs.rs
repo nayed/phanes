@@ -632,9 +632,40 @@ fn git_status_of(root: &Path) -> Option<GitStatus> {
     let mut lines = info.lines();
     let top = lines.next()?.to_string();
     let git_dir = lines.next()?.to_string();
+    if runs_repository_programs(root) {
+        return None;
+    }
     // Only the workspace's part of the repository (`.`, from the workspace).
-    let raw = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--", "."])?;
+    // Submodules are left alone: each has a config of its own.
+    let raw = git(
+        root,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all", "--", "."],
+    )?;
     Some(GitStatus { entries: parse_porcelain(&raw, &top), top, git_dir })
+}
+
+/// Whether the repository's own config names programs that `git status`
+/// would run: an fsmonitor hook, or a clean or process filter. A cloned or
+/// downloaded folder chooses that config, so Phanes reads no status for it
+/// rather than run them on opening the folder. The user's global and system
+/// config are theirs (git-lfs's filters, say) and count as safe, as does
+/// `core.fsmonitor = true`, git's built-in watcher. Included files count as
+/// the config that includes them (`--show-scope` reads includes).
+fn runs_repository_programs(dir: &Path) -> bool {
+    let pattern = r"^(core\.fsmonitor|filter\..+\.(clean|process))$";
+    let Some(out) = git(dir, &["config", "--show-scope", "--get-regexp", pattern]) else {
+        return false; // nothing set (or no git)
+    };
+    String::from_utf8_lossy(&out).lines().any(|line| {
+        let Some((scope, setting)) = line.split_once('\t') else { return false };
+        let (key, value) = setting.split_once(' ').unwrap_or((setting, ""));
+        let repository_own = matches!(scope, "local" | "worktree");
+        let is_bool = matches!(
+            value.to_ascii_lowercase().as_str(),
+            "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0"
+        );
+        repository_own && (key.starts_with("filter.") || !is_bool)
+    })
 }
 
 /// `git status --porcelain=v1 -z` output: `XY path` entries separated by NUL,
@@ -1009,6 +1040,66 @@ mod tests {
         assert!(git_status_of(&plain).is_none());
         fs::remove_dir_all(&plain).unwrap();
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn no_status_for_a_repository_whose_config_runs_programs() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("phanes-git-trust-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let ran = base.join("RAN");
+        let hook = base.join("hook.sh");
+        fs::create_dir_all(&base).unwrap();
+        fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", ran.display())).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let repo = |name: &str, config: &[(&str, &str)]| {
+            let dir = base.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            let git_in = |args: &[&str]| {
+                Command::new("git")
+                    .arg("-C")
+                    .arg(&dir)
+                    .args(args)
+                    .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                    .env("GIT_CONFIG_NOSYSTEM", "1")
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap();
+            };
+            git_in(&["init", "-q"]);
+            fs::write(dir.join("a.md"), "one").unwrap();
+            git_in(&["add", "."]);
+            git_in(&["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "a"]);
+            // Then the config, and a tracked file touched: a status would hash it (running a filter).
+            fs::write(dir.join(".gitattributes"), "* filter=evil\n").unwrap();
+            for (key, value) in config {
+                git_in(&["config", key, value]);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            fs::write(dir.join("a.md"), "one").unwrap();
+            fs::canonicalize(&dir).unwrap()
+        };
+        let hook_cmd = hook.display().to_string();
+        let fsmonitor = repo("fsmonitor", &[("core.fsmonitor", &hook_cmd)]);
+        let filter = repo("filter", &[("filter.evil.clean", &hook_cmd)]);
+        fs::write(base.join("included.cfg"), format!("[core]\n\tfsmonitor = {hook_cmd}\n")).unwrap();
+        let included = repo("included", &[("include.path", &base.join("included.cfg").display().to_string())]);
+        let plain = repo("plain", &[("core.fsmonitor", "false")]);
+
+        for dir in [&fsmonitor, &filter, &included] {
+            assert!(git_status_of(dir).is_none(), "{}", dir.display());
+        }
+        assert!(!ran.exists(), "a repository's program ran");
+        // A repository without such settings still gets its status.
+        assert!(git_status_of(&plain).is_some());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
