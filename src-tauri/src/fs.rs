@@ -627,7 +627,10 @@ fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
 }
 
 /// Run git in `dir` and return its output, whatever its exit code (None if
-/// git can't be started).
+/// git can't be started). `GIT_NO_LAZY_FETCH`: in a partial clone, git would
+/// fetch a missing object on the spot, going on the network through the
+/// transport the repository's own config names (`core.sshCommand`…); with
+/// it, git fails instead, and the status is simply not shown.
 fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
     Command::new("git")
         .arg("-C")
@@ -635,6 +638,7 @@ fn git_output(dir: &Path, args: &[&str]) -> Option<std::process::Output> {
         .arg("--no-optional-locks")
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -708,12 +712,14 @@ fn repo_status(dir: &Path, linked: &[&str]) -> Option<(GitRepo, Vec<GitEntry>)> 
 /// config are theirs (git-lfs's filters, say) and count as safe, as does
 /// `core.fsmonitor = true`, git's built-in watcher. Included files count as
 /// the config that includes them (`--show-scope` reads includes).
+/// A partial clone (a promisor remote) counts too: it would fetch missing
+/// objects through the repository's own transport.
 ///
 /// The settings are read with `-z`: a value can hold newlines (`\n` in a
 /// config file), and git runs all of it, so it must be read whole, not line
 /// by line. Anything unexpected counts as unsafe.
 fn runs_repository_programs(dir: &Path) -> bool {
-    let pattern = r"^(core\.fsmonitor|filter\..+\.(clean|process))$";
+    let pattern = r"^(core\.fsmonitor|filter\..+\.(clean|process)|extensions\.partialclone|remote\..+\.promisor)$";
     let Some(out) = git_output(dir, &["config", "-z", "--show-scope", "--get-regexp", pattern]) else {
         return false; // no git: no status will be read anyway
     };
@@ -736,11 +742,13 @@ fn repository_settings_run_programs(raw: &[u8]) -> bool {
         let setting = String::from_utf8_lossy(setting);
         let (key, value) = setting.split_once('\n').unwrap_or((&setting, ""));
         let repository_own = matches!(scope, b"local" | b"worktree");
-        let is_bool = matches!(
-            value.to_ascii_lowercase().as_str(),
-            "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0"
-        );
-        if repository_own && (key.starts_with("filter.") || !is_bool) {
+        let value = value.to_ascii_lowercase();
+        let is_bool = matches!(value.as_str(), "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0");
+        let is_false = matches!(value.as_str(), "false" | "no" | "off" | "0");
+        // A partial clone fetches missing objects on its own, through the
+        // repository's transport (GIT_NO_LAZY_FETCH stops it only from git 2.45).
+        let partial_clone = key == "extensions.partialclone" || (key.ends_with(".promisor") && !is_false);
+        if repository_own && (key.starts_with("filter.") || partial_clone || (key == "core.fsmonitor" && !is_bool)) {
             return true;
         }
     }
@@ -1172,6 +1180,59 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Run git in `dir` for a test's setup, ignoring this machine's git config.
+    fn setup_git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .stderr(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// In a partial clone, `git status` fetches a missing object on the spot
+    /// (here: the old side of a staged rename), through the transport the
+    /// repository's own config names. Phanes must never let it: no network,
+    /// no program of the repository's. (From the pre-release bug hunt.)
+    #[test]
+    fn git_status_never_fetches_a_missing_object() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("phanes-git-lazy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let repo = dir.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let repo = fs::canonicalize(&repo).unwrap();
+        setup_git(&repo, &["init", "-q"]);
+        let text: String = (1..=30).map(|i| format!("line {i} of the old note\n")).collect();
+        fs::write(repo.join("old.md"), &text).unwrap();
+        setup_git(&repo, &["add", "."]);
+        setup_git(&repo, &["commit", "-q", "--no-verify", "-m", "a"]);
+        // A staged rename with an edit: git compares both sides.
+        setup_git(&repo, &["mv", "old.md", "new.md"]);
+        fs::write(repo.join("new.md"), format!("{text}one more line\n")).unwrap();
+        setup_git(&repo, &["add", "new.md"]);
+        // The old side is missing, as in a partial clone.
+        let oid = setup_git(&repo, &["rev-parse", "HEAD:old.md"]).trim().to_string();
+        fs::remove_file(repo.join(".git/objects").join(&oid[..2]).join(&oid[2..])).unwrap();
+        let ran = dir.join("RAN");
+        setup_git(&repo, &["config", "remote.origin.url", "ssh://example.invalid/repo.git"]);
+        setup_git(&repo, &["config", "remote.origin.promisor", "true"]);
+        setup_git(&repo, &["config", "core.sshCommand", &format!("touch '{}' #", ran.display())]);
+
+        let _ = git_status_of(&repo, &[]);
+        let ran_it = ran.exists();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(!ran_it, "git status fetched, running the repository's core.sshCommand");
+    }
+
     #[test]
     fn repository_settings_are_read_whole() {
         // Values with newlines are read whole, and only the repository's own count.
@@ -1184,6 +1245,10 @@ mod tests {
         assert!(!repository_settings_run_programs(b""));
         // A scope without its setting: something's off, refuse.
         assert!(repository_settings_run_programs(b"local"));
+        // Partial clones: they would fetch through the repository's own transport.
+        assert!(repository_settings_run_programs(b"local\0remote.origin.promisor\ntrue\0"));
+        assert!(repository_settings_run_programs(b"local\0extensions.partialclone\norigin\0"));
+        assert!(!repository_settings_run_programs(b"local\0remote.origin.promisor\nfalse\0"));
     }
 
     #[test]
