@@ -166,7 +166,7 @@ Register these once at startup with `Vim.defineEx(name, prefix, handler)`. Each 
 | `:e path` | open in a tab (or focus it) | Path relative to the current file's folder; `:e` alone reloads from disk (asks if modified) |
 | `:tabnew [path]`, `:tabe [path]` | `file.new` or open | |
 | `:tabn`, `:tabp` | `tab.next`, `tab.previous` | Also map `gt` / `gT` in Normal mode to these |
-| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden |
+| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden, and the file tree if Search in Files was open |
 | `:set wrap` / `:set nowrap` | editor line wrapping | |
 | `:set rnu` / `:set nornu`, `:set nu` / `:set nonu` | `editor.toggleRelativeNumbers` / line numbers | |
 | `:set clipboard=unnamedplus` / `:set clipboard=` | `editor.vimSystemClipboard` | |
