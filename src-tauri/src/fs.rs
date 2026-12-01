@@ -127,6 +127,12 @@ pub fn path_info(path: String) -> PathInfo {
 #[tauri::command]
 pub fn read_text_file(path: String) -> Result<String> {
     let p = Path::new(&path);
+    // A FIFO or device named *.md would block or never end (and this runs on
+    // the main thread): regular files only, links followed.
+    let meta = fs::metadata(p).map_err(|e| err("Cannot open", p, e))?;
+    if !meta.is_file() {
+        return Err(format!("Cannot open {}: it is not a regular file", p.display()));
+    }
     let bytes = fs::read(p).map_err(|e| err("Cannot open", p, e))?;
     let text = String::from_utf8(bytes)
         .map_err(|_| format!("Cannot open {}: it is not UTF-8 text", p.display()))?;
@@ -299,10 +305,11 @@ fn markdown_files_in(root: &Path, max_files: usize, max_dirs: usize) -> Vec<Stri
                 continue;
             }
             let path = entry.path();
-            let is_dir = fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
-            if is_dir {
+            let Ok(meta) = fs::metadata(&path) else { continue }; // links followed
+            if meta.is_dir() {
                 stack.push(path);
-            } else if kind_of(&path, false) == EntryKind::Markdown {
+            } else if meta.is_file() && kind_of(&path, false) == EntryKind::Markdown {
+                // Regular files only: a FIFO or device named *.md is never read.
                 files.push(path_string(&path));
                 if files.len() >= max_files {
                     files.sort();
@@ -495,8 +502,7 @@ fn search_in(
         let text = match given {
             Some(text) => text.as_str(),
             None => {
-                let small = fs::metadata(&shown).is_ok_and(|m| m.len() <= MAX_SEARCH_BYTES);
-                let Some(text) = small.then(|| fs::read_to_string(&shown).ok()).flatten() else { continue };
+                let Some(text) = read_small_text(Path::new(&shown), MAX_SEARCH_BYTES) else { continue };
                 read = text;
                 // The editor drops a byte-order mark; columns must match its text.
                 read.strip_prefix('\u{feff}').unwrap_or(&read)
@@ -525,6 +531,24 @@ fn search_in(
     found.sort_by_cached_key(|f| f.path.to_lowercase());
     results.files = found;
     Ok(results)
+}
+
+/// A regular file's text, if it is UTF-8 and at most `max` bytes. Anything
+/// else (a FIFO or device named *.md, which would block or never end; a big
+/// or binary file) is None. The read stops at `max + 1` bytes whatever the
+/// size said.
+fn read_small_text(path: &Path, max: u64) -> Option<String> {
+    use std::io::Read;
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path).ok()?.take(max + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > max {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// Length in UTF-16 units.
@@ -1231,6 +1255,56 @@ mod tests {
         let ran_it = ran.exists();
         fs::remove_dir_all(&dir).unwrap();
         assert!(!ran_it, "git status fetched, running the repository's core.sshCommand");
+    }
+
+    /// Run `f` in a thread; whether it finished within `secs` (a test that
+    /// would hang fails instead).
+    fn finishes_within<T: Send + 'static>(secs: u64, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+        });
+        rx.recv_timeout(Duration::from_secs(secs)).ok()
+    }
+
+    /// A FIFO or a device named `*.md` (a cloned or unpacked folder can hold
+    /// one) is never read: reading a FIFO blocks forever, `/dev/zero` never
+    /// ends. (From the pre-release bug hunt.)
+    #[test]
+    fn special_files_named_md_are_never_read() {
+        let dir = std::env::temp_dir().join(format!("phanes-special-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        fs::write(dir.join("a.md"), "needle\n").unwrap();
+        let fifo = dir.join("z.md");
+        assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success(), "mkfifo");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/dev/zero", dir.join("zero.md")).unwrap();
+
+        // Not listed (Go to File), so never searched either.
+        let listed: Vec<String> = markdown_files_in(&dir, 100, 100);
+        assert_eq!(listed, vec![path_string(&dir.join("a.md"))]);
+        // The search finishes, with the real file's match only.
+        let root = dir.clone();
+        let total = finishes_within(5, move || search_in(&root, "needle", &HashMap::new(), None, 100, &|| false).unwrap().total);
+        // …even when asked for them by name (a one-file refresh).
+        let root = dir.clone();
+        let only = vec![path_string(&fifo), path_string(&dir.join("zero.md"))];
+        let named = finishes_within(5, move || search_in(&root, "needle", &HashMap::new(), Some(&only), 100, &|| false).unwrap().total);
+        // Opening one in a tab fails at once instead of freezing the app.
+        let path = path_string(&fifo);
+        let opened = finishes_within(5, move || read_text_file(path).is_err());
+
+        // Unblock whatever might still wait on the FIFO (a detached thread: if
+        // nothing waits, it waits instead, until the tests end), then clean up.
+        let writer = fifo.clone();
+        std::thread::spawn(move || drop(fs::OpenOptions::new().write(true).open(writer)));
+        std::thread::sleep(Duration::from_millis(50));
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(total, Some(1), "the search hung on a special file");
+        assert_eq!(named, Some(0), "a one-file search hung on a special file");
+        assert_eq!(opened, Some(true), "opening a FIFO hung or succeeded");
     }
 
     #[test]
