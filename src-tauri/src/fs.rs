@@ -993,12 +993,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("phanes-git-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("ws/drafts")).unwrap();
+        // The test's own git commands ignore this machine's git config (hooks,
+        // templates, signing), so they behave the same everywhere.
         let run = |args: &[&str]| {
             let ok = Command::new("git")
                 .arg("-C")
                 .arg(&dir)
-                .args(["-c", "user.name=Phanes", "-c", "user.email=phanes@example.com", "-c", "commit.gpgsign=false"])
+                .args(["-c", "user.name=Phanes", "-c", "user.email=phanes@example.com"])
                 .args(args)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status()
@@ -1014,7 +1018,7 @@ mod tests {
         fs::write(dir.join("ws/edited.md"), "one").unwrap();
         fs::write(dir.join("outside.md"), "one").unwrap();
         run(&["add", "."]);
-        run(&["commit", "-q", "-m", "first"]);
+        run(&["commit", "-q", "--no-verify", "-m", "first"]);
         fs::write(dir.join("ws/edited.md"), "two").unwrap();
         fs::write(dir.join("ws/drafts/new.md"), "new").unwrap();
         fs::write(dir.join("outside.md"), "two").unwrap();
