@@ -212,8 +212,8 @@ export function installSearch(): void {
   // Changes made outside Phanes: files again, or everything for a folder.
   void onFilesChanged((all) => {
     // Git's own writes in .git (watched for the tree's git status) change no text.
-    const gitDir = useGit.getState().gitDir;
-    const paths = gitDir ? all.filter((p) => !isInside(p, gitDir)) : all;
+    const gitDirs = useGit.getState().gitDirs;
+    const paths = all.filter((p) => !gitDirs.some((dir) => isInside(p, dir)));
     if (!paths.length) return;
     if (paths.every(isMarkdown)) refreshFiles(paths);
     else {

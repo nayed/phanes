@@ -90,16 +90,18 @@ export const searchWorkspace = (root: string, query: string, unsaved: Record<str
 export type GitState = "conflicted" | "modified" | "renamed" | "added" | "untracked" | "deleted";
 
 export interface GitStatus {
-  /** The repository's top folder. */
-  top: string;
-  /** Its `.git` folder (watched, so commits made elsewhere show). */
-  gitDir: string;
+  /** The workspace's repository, or the repositories inside it; `gitDir` is watched. */
+  repos: Array<{ top: string; gitDir: string }>;
   /** Changed paths (absolute); an untracked folder is listed instead of its files. */
   entries: Array<{ path: string; state: GitState; isDir: boolean }>;
 }
 
-/** The git status of the workspace's files, or null when it isn't in a repository (or git isn't installed). */
-export const gitStatus = (root: string) => call<GitStatus | null>("git_status", { root });
+/**
+ * The git status of the workspace's files: its repository's, or when it isn't
+ * in one, that of the repositories among `dirs` (the folders the tree shows).
+ * Null without any (or without git).
+ */
+export const gitStatus = (root: string, dirs: string[]) => call<GitStatus | null>("git_status", { root, dirs });
 
 /**
  * Watch exactly these folders (each without its subfolders) for changes made

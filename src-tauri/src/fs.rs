@@ -592,13 +592,22 @@ pub struct GitEntry {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct GitStatus {
+pub struct GitRepo {
     /// The repository's top folder.
     top: String,
     /// Its `.git` folder, watched so commits and stages made elsewhere show.
     git_dir: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct GitStatus {
+    /// The workspace's repository, or the repositories inside it.
+    repos: Vec<GitRepo>,
     entries: Vec<GitEntry>,
 }
+
+/// The most repositories read inside a workspace that isn't one.
+const MAX_REPOS: usize = 50;
 
 /// Run git in `dir`, its output when it succeeds. `--no-optional-locks`: git
 /// status must never rewrite `.git/index`, which Phanes watches (it would
@@ -617,17 +626,35 @@ fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
-/// The git status of the workspace's files, or None when it isn't in a
-/// repository (or git isn't installed). Off the main thread: a big
-/// repository takes a moment.
+/// The git status of the workspace's files: of its repository, or, when it
+/// isn't in one, of the repositories among `dirs` (the folders the tree
+/// shows, a `.git` in them). None without any (or without git). Off the main
+/// thread: a big repository takes a moment.
 #[tauri::command]
-pub async fn git_status(root: String) -> Result<Option<GitStatus>> {
-    tauri::async_runtime::spawn_blocking(move || git_status_of(Path::new(&root)))
+pub async fn git_status(root: String, dirs: Vec<String>) -> Result<Option<GitStatus>> {
+    tauri::async_runtime::spawn_blocking(move || git_status_of(Path::new(&root), &dirs))
         .await
         .map_err(|e| e.to_string())
 }
 
-fn git_status_of(root: &Path) -> Option<GitStatus> {
+fn git_status_of(root: &Path, dirs: &[String]) -> Option<GitStatus> {
+    if let Some((repo, entries)) = repo_status(root) {
+        return Some(GitStatus { repos: vec![repo], entries });
+    }
+    // A folder of repositories (~/Code, say): each one the tree shows.
+    let mut status = GitStatus { repos: Vec::new(), entries: Vec::new() };
+    for dir in dirs.iter().map(Path::new).filter(|d| d.join(".git").exists()).take(MAX_REPOS) {
+        if let Some((repo, entries)) = repo_status(dir) {
+            status.repos.push(repo);
+            status.entries.extend(entries);
+        }
+    }
+    (!status.repos.is_empty()).then_some(status)
+}
+
+/// One repository's status, for the files under `dir` (its whole or a part).
+fn repo_status(dir: &Path) -> Option<(GitRepo, Vec<GitEntry>)> {
+    let root = dir;
     let info = String::from_utf8(git(root, &["rev-parse", "--show-toplevel", "--absolute-git-dir"])?).ok()?;
     let mut lines = info.lines();
     let top = lines.next()?.to_string();
@@ -641,7 +668,8 @@ fn git_status_of(root: &Path) -> Option<GitStatus> {
         root,
         &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all", "--", "."],
     )?;
-    Some(GitStatus { entries: parse_porcelain(&raw, &top), top, git_dir })
+    let entries = parse_porcelain(&raw, &top);
+    Some((GitRepo { top, git_dir }, entries))
 }
 
 /// Whether the repository's own config names programs that `git status`
@@ -1029,10 +1057,11 @@ mod tests {
         let index = fs::read(dir.join(".git/index")).unwrap();
 
         let ws = fs::canonicalize(dir.join("ws")).unwrap();
-        let status = git_status_of(&ws).expect("a repository");
+        let status = git_status_of(&ws, &[]).expect("a repository");
         let top = path_string(&fs::canonicalize(&dir).unwrap());
-        assert_eq!(status.top, top);
-        assert_eq!(status.git_dir, format!("{top}/.git"));
+        assert_eq!(status.repos.len(), 1);
+        assert_eq!(status.repos[0].top, top);
+        assert_eq!(status.repos[0].git_dir, format!("{top}/.git"));
         let mut got: Vec<(String, GitState)> = status.entries.into_iter().map(|e| (e.path, e.state)).collect();
         got.sort_by(|a, b| a.0.cmp(&b.0));
         // Only the workspace's part: outside.md is left out.
@@ -1048,7 +1077,27 @@ mod tests {
         // Not a repository: no status.
         let plain = std::env::temp_dir().join(format!("phanes-git-test-plain-{}", std::process::id()));
         fs::create_dir_all(&plain).unwrap();
-        assert!(git_status_of(&plain).is_none());
+        assert!(git_status_of(&plain, &[]).is_none());
+        // A folder holding repositories (not one itself): those the tree shows.
+        let plain = fs::canonicalize(&plain).unwrap();
+        let inner = plain.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        fs::create_dir_all(plain.join("other")).unwrap();
+        Command::new("git")
+            .arg("-C")
+            .arg(&inner)
+            .args(["init", "-q"])
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .status()
+            .unwrap();
+        fs::write(inner.join("note.md"), "new").unwrap();
+        let shown = [path_string(&inner), path_string(&plain.join("other"))];
+        let inside = git_status_of(&plain, &shown).expect("the repository inside");
+        assert_eq!(inside.repos.len(), 1);
+        assert_eq!(inside.repos[0].top, path_string(&inner));
+        let note = path_string(&inner.join("note.md"));
+        assert!(inside.entries.iter().any(|e| e.path == note && e.state == GitState::Untracked));
         fs::remove_dir_all(&plain).unwrap();
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -1105,11 +1154,11 @@ mod tests {
         let plain = repo("plain", &[("core.fsmonitor", "false")]);
 
         for dir in [&fsmonitor, &filter, &included] {
-            assert!(git_status_of(dir).is_none(), "{}", dir.display());
+            assert!(git_status_of(dir, &[]).is_none(), "{}", dir.display());
         }
         assert!(!ran.exists(), "a repository's program ran");
         // A repository without such settings still gets its status.
-        assert!(git_status_of(&plain).is_some());
+        assert!(git_status_of(&plain, &[]).is_some());
         fs::remove_dir_all(&base).unwrap();
     }
 

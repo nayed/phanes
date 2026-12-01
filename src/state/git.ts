@@ -14,8 +14,8 @@ import { useWorkspace } from "./workspace";
 export type GitTint = "conflicted" | "modified" | "added" | "untracked" | "renamed";
 
 interface GitStore {
-  /** The repository's `.git` folder, or null outside a repository. */
-  gitDir: string | null;
+  /** The `.git` folders of the workspace's repository (or of those inside it). */
+  gitDirs: string[];
   files: Map<string, GitTint>;
   folders: Map<string, GitTint>;
   /** Untracked folders: everything inside is untracked. */
@@ -23,7 +23,7 @@ interface GitStore {
 }
 
 export const useGit = create<GitStore>(() => ({
-  gitDir: null,
+  gitDirs: [],
   files: new Map(),
   folders: new Map(),
   untrackedDirs: [],
@@ -68,10 +68,19 @@ async function refresh(): Promise<void> {
   }
 }
 
+/** The folders the tree shows (loaded listings): where repositories inside a workspace are looked for. */
+function shownDirs(): string[] {
+  const dirs: string[] = [];
+  for (const entries of Object.values(useWorkspace.getState().children)) {
+    for (const entry of entries) if (entry.kind === "directory") dirs.push(entry.path);
+  }
+  return dirs;
+}
+
 /** One read of the workspace's git status into the store. */
 async function readStatus(): Promise<void> {
   const root = useWorkspace.getState().root;
-  const status = root ? await gitStatus(root).catch(() => null) : null;
+  const status = root ? await gitStatus(root, shownDirs()).catch(() => null) : null;
   if (useWorkspace.getState().root !== root) {
     again = true; // another workspace meanwhile: read that one
     return;
@@ -89,7 +98,7 @@ async function readStatus(): Promise<void> {
       if (!had || RANK[tint] > RANK[had]) folders.set(dir, tint);
     }
   }
-  useGit.setState({ gitDir: status?.gitDir ?? null, files, folders, untrackedDirs });
+  useGit.setState({ gitDirs: status?.repos.map((r) => r.gitDir) ?? [], files, folders, untrackedDirs });
 }
 
 function refreshSoon(): void {
@@ -101,8 +110,12 @@ function refreshSoon(): void {
 export function installGit(): void {
   useWorkspace.subscribe((s, prev) => {
     if (s.root === prev.root) return;
-    useGit.setState({ gitDir: null, files: new Map(), folders: new Map(), untrackedDirs: [] });
+    useGit.setState({ gitDirs: [], files: new Map(), folders: new Map(), untrackedDirs: [] });
     void refresh();
+  });
+  // A folder expanded may show repositories inside a workspace that isn't one.
+  useWorkspace.subscribe((s, prev) => {
+    if (s.root === prev.root && s.expanded !== prev.expanded) refreshSoon();
   });
   void onFilesChanged(() => refreshSoon());
   window.addEventListener("focus", refreshSoon);

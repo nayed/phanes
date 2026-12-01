@@ -5,7 +5,7 @@
  *
  * Rust watches the folders Phanes shows, without their subfolders: the
  * workspace root, its expanded folders and the folders of open files, plus
- * the repository's `.git` folder for the git status (git.ts). That set is
+ * the repositories' `.git` folders for the git status (git.ts). That set is
  * kept in step with the tree, the tabs and the repository here. Each burst of
  * changes then updates the open files (tabs.ts decides between reloading and
  * the banner) and the tree.
@@ -21,10 +21,9 @@ function wantedDirs(): string[] {
   const { root, expanded } = useWorkspace.getState();
   const dirs = new Set<string>(root ? [root, ...expanded] : []);
   for (const tab of useTabs.getState().tabs) if (tab.path) dirs.add(dirname(tab.path));
-  // The repository's .git folder: a commit, stage or checkout made elsewhere
-  // changes the git status without touching the files Phanes shows.
-  const gitDir = useGit.getState().gitDir;
-  if (gitDir) dirs.add(gitDir);
+  // The repositories' .git folders: a commit, stage or checkout made
+  // elsewhere changes the git status without touching the files Phanes shows.
+  for (const gitDir of useGit.getState().gitDirs) dirs.add(gitDir);
   return [...dirs].sort();
 }
 
@@ -64,7 +63,7 @@ export function installDiskWatch(): void {
     if (s.tabs !== prev.tabs) scheduleSync();
   });
   useGit.subscribe((s, prev) => {
-    if (s.gitDir !== prev.gitDir) scheduleSync();
+    if (s.gitDirs.join("\n") !== prev.gitDirs.join("\n")) scheduleSync();
   });
   scheduleSync();
   void onFilesChanged((paths) => void onChanges(paths));

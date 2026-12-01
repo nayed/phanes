@@ -132,7 +132,7 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
     // console with __mockGit([{ path, state, isDir }]) (then a change event).
     git_status: ({ root }) =>
       String(root) === MOCK_ROOT
-        ? { top: MOCK_ROOT, gitDir: `${MOCK_ROOT}/.git`, entries: mockGitEntries }
+        ? { repos: [{ top: MOCK_ROOT, gitDir: `${MOCK_ROOT}/.git` }], entries: mockGitEntries }
         : null,
     list_markdown_files: ({ root }) =>
       [...files.keys()]
