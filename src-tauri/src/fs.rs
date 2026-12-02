@@ -612,10 +612,11 @@ fn hit(line_number: usize, line: &str, matches: &[(usize, usize)]) -> SearchHit 
     let snippet = format!("{prefix}{}{suffix}", &line[start..end]);
     let ranges = matches
         .iter()
-        .filter(|&&(s, e)| s >= start && e <= end)
+        // A match cut by the snippet's end is marked up to the cut.
+        .filter(|&&(s, _)| s >= start && s < end)
         .map(|&(s, e)| {
             let from = utf16_len(prefix) + utf16_len(&line[start..s]);
-            [from, from + utf16_len(&line[s..e])]
+            [from, from + utf16_len(&line[s..e.min(end)])]
         })
         .collect();
     SearchHit {
@@ -1137,6 +1138,19 @@ mod tests {
         // Spaces alone search nothing.
         assert_eq!(search_in(&dir, "   ", &HashMap::new(), None, 100, &never).unwrap().total, 0);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_match_cut_by_the_snippet_end_is_marked_up_to_the_cut() {
+        // "needle" at 0, then a second one across the snippet's end.
+        let line = format!("needle {}needle tail", "x".repeat(SNIPPET_WIDTH - 10));
+        let second = line[1..].find("needle").unwrap() + 1;
+        assert!(second < SNIPPET_WIDTH && second + 6 > SNIPPET_WIDTH, "precondition");
+        let h = hit(1, &line, &[(0, 6), (second, second + 6)]);
+        assert_eq!(h.ranges.len(), 2, "{:?}", h.ranges);
+        let shown: Vec<u16> = h.snippet.encode_utf16().collect();
+        let [from, to] = h.ranges[1];
+        assert_eq!(String::from_utf16(&shown[from..to]).unwrap(), "nee");
     }
 
     #[test]
