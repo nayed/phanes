@@ -150,6 +150,22 @@ async function runFiles(): Promise<void> {
   }
 }
 
+/**
+ * Compare by code point, as Rust orders strings (UTF-8 bytes), not by UTF-16
+ * unit as `<` does: an emoji (above U+FFFF) and a full-width character would
+ * otherwise swap places after a refresh.
+ */
+function byCodePoint(x: string, y: string): number {
+  for (let i = 0, j = 0; i < x.length && j < y.length; ) {
+    const a = x.codePointAt(i)!;
+    const b = y.codePointAt(j)!;
+    if (a !== b) return a - b;
+    i += a > 0xffff ? 2 : 1;
+    j += b > 0xffff ? 2 : 1;
+  }
+  return x.length - y.length;
+}
+
 /** Results with those of `paths` replaced by `fresh`, in the same order as Rust's. */
 function merge(results: SearchResults, fresh: SearchResults, paths: string[]): SearchResults {
   // By real path: the full search may have listed a file through a linked
@@ -157,11 +173,7 @@ function merge(results: SearchResults, fresh: SearchResults, paths: string[]): S
   const replaced = new Set([...fresh.covered, ...fresh.files.map((f) => f.real)]);
   const asked = new Set(paths);
   const kept = results.files.filter((f) => !replaced.has(f.real) && !asked.has(f.path));
-  const files = [...kept, ...fresh.files].sort((a, b) => {
-    const x = a.path.toLowerCase();
-    const y = b.path.toLowerCase();
-    return x < y ? -1 : x > y ? 1 : 0;
-  });
+  const files = [...kept, ...fresh.files].sort((a, b) => byCodePoint(a.path.toLowerCase(), b.path.toLowerCase()));
   const total = files.reduce((n, f) => n + f.hits.length, 0);
   return { files, total, truncated: results.truncated, canceled: false, covered: [] };
 }
