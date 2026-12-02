@@ -69,6 +69,10 @@ let filesTimer: number | undefined;
 let generation = 0;
 /** Full searches still running; a file refresh waits for them (they'd overwrite it). */
 let fullRunning = 0;
+/** A full search is scheduled and hasn't started yet. */
+let fullPending = false;
+/** A one-file refresh is running; the next waits, so they land in order. */
+let filesRunning = false;
 /** Files to search again, collected until things settle. */
 const pendingFiles = new Set<string>();
 
@@ -76,7 +80,11 @@ function scheduleFull(delay: number): void {
   window.clearTimeout(fullTimer);
   window.clearTimeout(filesTimer);
   pendingFiles.clear(); // a full search covers them
-  fullTimer = window.setTimeout(() => void runFull(), delay);
+  fullPending = true;
+  fullTimer = window.setTimeout(() => {
+    fullPending = false;
+    void runFull();
+  }, delay);
 }
 
 /** Open files with unsaved changes in the workspace, and their text in the editor. */
@@ -121,8 +129,12 @@ function refreshFiles(paths: string[]): void {
   const { open, query, results, searchedQuery } = useSearch.getState();
   if (!open || !searchable(query)) return;
   if (!results || searchedQuery !== query) {
-    scheduleFull(400);
-    return;
+    // A full search on its way: don't restart it (frequent changes would keep
+    // the first results from ever coming); refresh these files after it.
+    if (!fullPending && fullRunning === 0) {
+      scheduleFull(400);
+      return;
+    }
   }
   for (const path of paths) pendingFiles.add(path);
   window.clearTimeout(filesTimer);
@@ -130,7 +142,7 @@ function refreshFiles(paths: string[]): void {
 }
 
 async function runFiles(): Promise<void> {
-  if (fullRunning > 0) {
+  if (fullRunning > 0 || fullPending || filesRunning) {
     filesTimer = window.setTimeout(() => void runFiles(), 200);
     return;
   }
@@ -140,6 +152,7 @@ async function runFiles(): Promise<void> {
   pendingFiles.clear();
   if (!root || !paths.length) return;
   const id = generation;
+  filesRunning = true;
   try {
     const fresh = await searchWorkspace(root, query, unsavedTexts(root), paths);
     const s = useSearch.getState();
@@ -147,6 +160,8 @@ async function runFiles(): Promise<void> {
     useSearch.setState({ results: merge(s.results, fresh, paths) });
   } catch {
     // The full results stay; the next change or search will catch up.
+  } finally {
+    filesRunning = false;
   }
 }
 
@@ -218,6 +233,12 @@ export function installSearch(): void {
     if (s.version === prev.version) return;
     const path = activeTab()?.path;
     if (path && useTabs.getState().tabs.find((t) => t.path === path)?.dirty) refreshFiles([path]);
+  });
+  // Leaving a tab: its last edits may not have reached the debounce above.
+  useTabs.subscribe((s, prev) => {
+    if (s.activeId === prev.activeId) return;
+    const left = prev.tabs.find((t) => t.id === prev.activeId);
+    if (left?.path && left.dirty) refreshFiles([left.path]);
   });
   // Saves, discarded changes, closed or renamed tabs.
   useTabs.subscribe((s, prev) => {
