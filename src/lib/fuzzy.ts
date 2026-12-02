@@ -23,13 +23,20 @@ function startsWord(target: string, i: number): boolean {
 }
 
 /**
- * Lowercase without changing the length, so positions found in the result are
- * positions in the original: a character whose lowercase is longer keeps only
- * its first character (`"İ".toLowerCase()` is "i" plus a dot, so it becomes "i").
+ * Lowercase character by character without changing the length, so positions
+ * found in the result are positions in the original. A character whose
+ * lowercase is longer keeps the first character of it (`"İ"` lowercases to
+ * "i" plus a dot: "i"); a final sigma `ς` folds to `σ` (`Σ` lowercases to `σ`,
+ * so a Greek word typed with its final `ς` still finds it). Whole characters:
+ * an emoji (two UTF-16 units) stays whole.
  */
 function lowerKeepingLength(s: string): string {
   let out = "";
-  for (let i = 0; i < s.length; i++) out += s[i].toLowerCase()[0] ?? s[i];
+  for (const ch of s) {
+    const lower = String.fromCodePoint(ch.toLowerCase().codePointAt(0)!);
+    const kept = lower.length === ch.length ? lower : ch;
+    out += kept === "ς" ? "σ" : kept;
+  }
   return out;
 }
 
@@ -38,9 +45,9 @@ function matchFrom(query: string, target: string, lower: string, start: number):
   const indices: number[] = [];
   let score = 0;
   let at = start;
-  // By UTF-16 unit, like the positions in `lower`.
-  for (let k = 0; k < query.length; k++) {
-    const i = lower.indexOf(query[k], at);
+  // Whole characters, found at UTF-16 positions in `lower` (as the highlight counts).
+  for (const ch of query) {
+    const i = lower.indexOf(ch, at);
     if (i < 0) return null;
     const previous = indices[indices.length - 1];
     if (previous !== undefined && i === previous + 1) score += 6;
@@ -48,7 +55,7 @@ function matchFrom(query: string, target: string, lower: string, start: number):
     if (startsWord(target, i)) score += 8;
     score += 1;
     indices.push(i);
-    at = i + 1;
+    at = i + ch.length;
   }
   return { score, indices };
 }
@@ -59,8 +66,9 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
   if (!q) return { score: 0, indices: [] };
   const lower = lowerKeepingLength(target);
   let best: FuzzyMatch | null = null;
-  // Try each place the first letter appears: a later one may start a word.
-  for (let start = lower.indexOf(q[0]); start >= 0; start = lower.indexOf(q[0], start + 1)) {
+  // Try each place the first character appears: a later one may start a word.
+  const first = String.fromCodePoint(q.codePointAt(0)!);
+  for (let start = lower.indexOf(first); start >= 0; start = lower.indexOf(first, start + first.length)) {
     const m = matchFrom(q, target, lower, start);
     if (!m) break; // a later start can't fit the rest either
     if (!best || m.score > best.score) best = m;

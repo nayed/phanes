@@ -338,14 +338,16 @@ function Highlighted({ text, indices, className }: { text: string; indices: numb
     if (run) parts.push(runBold ? <b key={key}>{run}</b> : run);
     run = "";
   };
-  // By UTF-16 position, as the matcher counts.
-  for (let i = 0; i < text.length; i++) {
+  // Whole characters (an emoji is two UTF-16 units), at the UTF-16 positions the matcher gives.
+  for (let i = 0; i < text.length; ) {
+    const size = text.codePointAt(i)! > 0xffff ? 2 : 1;
     const b = bold.has(i);
     if (b !== runBold) {
       flush(i);
       runBold = b;
     }
-    run += text[i];
+    run += text.slice(i, i + size);
+    i += size;
   }
   flush(text.length);
   return <span className={className}>{parts}</span>;
