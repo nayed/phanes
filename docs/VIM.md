@@ -164,12 +164,12 @@ Register these once at startup with `Vim.defineEx(name, prefix, handler)`. Each 
 | `:wq`, `:x` | `file.save` then `tab.close` | `:x` only saves if modified |
 | `:qa` | close all tabs | `:qa!` discards everything, then quits |
 | `:e path` | open in a tab (or focus it) | Path relative to the current file's folder; `:e` alone reloads from disk (asks if modified) |
-| `:tabnew [path]`, `:tabe [path]` | `file.new` or open | |
+| `:tabnew [path]`, `:tabe [path]` | `tab.new` (New Document) or open | |
 | `:tabn`, `:tabp` | `tab.next`, `tab.previous` | Also map `gt` / `gT` in Normal mode to these |
 | `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden, and the file tree if Search in Files was open |
 | `:set wrap` / `:set nowrap` | editor line wrapping | |
 | `:set rnu` / `:set nornu`, `:set nu` / `:set nonu` | `editor.toggleRelativeNumbers` / line numbers | |
-| `:set clipboard=unnamedplus` / `:set clipboard=` | `editor.vimSystemClipboard` | |
+| `:set clipboard=unnamedplus` / `:set clipboard=` | the `vimSystemClipboard` setting (`editor.toggleVimClipboard`) | |
 | `:theme name [light\|dark\|system]` | colorscheme | Phanes extra. `:theme gruvbox`, `:theme catppuccin dark`, `:theme everforest system`; alone, it shows the current scheme and mode; Tab-completes scheme names. |
 | `:noh` | clear search highlight | Built into the extension |
 
@@ -191,7 +191,7 @@ Implementation: the app-level shortcut handler (in `src/commands/`) checks wheth
 | `Ctrl+V` | Visual block | Paste | `p` / `"+p` |
 | `Ctrl+R` | redo | — | |
 | `Ctrl+O` | jump back | Open Folder | main menu, `:Ex` |
-| `Ctrl+N` | completion / next | New File | `:tabnew`, sidebar right-click |
+| `Ctrl+N` | completion / next | New File | main menu, sidebar right-click (`:tabnew` opens a new untitled document) |
 | `Ctrl+D`, `Ctrl+U` | half-page scroll | — | |
 | `Ctrl+F`, `Ctrl+B` | page scroll | Find | `/` |
 | `Ctrl+A`, `Ctrl+X` | increment / decrement | Select all / Cut | `ggVG`, `d` |
@@ -211,7 +211,7 @@ The **Keyboard Shortcuts** dialog gets a "Vim mode" section listing the overridd
 
 The extension keeps its own registers, separate from the system clipboard.
 
-- With `editor.vimSystemClipboard` **on** (default), the unnamed register is synced with the system clipboard: `y`, `d`, `c` copy to it and `p` / `P` paste from it, so yanking and pasting works with other apps. This is Vim's `clipboard=unnamedplus`.
+- With `vimSystemClipboard` **on** (default), the unnamed register is synced with the system clipboard: `y`, `d`, `c` copy to it and `p` / `P` paste from it, so yanking and pasting works with other apps. This is Vim's `clipboard=unnamedplus`.
 - With it **off**, registers behave like plain Vim, and `"+y` / `"+p` still reach the system clipboard explicitly.
 - Use Tauri's clipboard plugin (`@tauri-apps/plugin-clipboard-manager`) for reads and writes, not `navigator.clipboard`, which is unreliable in WebKitGTK.
 

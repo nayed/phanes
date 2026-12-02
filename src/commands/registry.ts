@@ -1,8 +1,8 @@
 /**
  * The command registry. Every user action is defined once here with an id,
  * a label, an optional shortcut and a handler. The main menu, the tree's
- * right-click menu, keyboard shortcuts and (later) the command palette all
- * read from it.
+ * right-click menu, keyboard shortcuts and the command palette all read
+ * from it.
  */
 
 export type CommandId =

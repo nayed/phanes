@@ -1,7 +1,8 @@
 //! All file access of Phanes: reading, writing, listing, creating, renaming,
-//! duplicating, trashing and revealing files, and watching folders for
-//! changes made outside the app. The frontend reaches these only through
-//! `src/lib/fs.ts`.
+//! duplicating, trashing and revealing files; watching folders for changes
+//! made outside the app; listing the workspace's markdown files (Go to File);
+//! Search in Files; and the git status, read with the system's git. The
+//! frontend reaches these only through `src/lib/fs.ts`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;

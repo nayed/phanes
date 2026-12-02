@@ -1,5 +1,5 @@
 /**
- * Git status tints in the tree (docs/PHANES.md, "Git status in the tree"):
+ * Git status tints in the tree (docs/PHANES.md, the "Git status" bullet of "Workspace sidebar"):
  * which files of the workspace are modified, added, untracked… and which
  * folders hold such files. Read with the system's git (`git_status` in
  * fs.rs) when the workspace opens, after changes (in the files or in `.git`,
