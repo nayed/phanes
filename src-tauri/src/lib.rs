@@ -3,6 +3,7 @@ mod appimage;
 mod cli;
 mod fs;
 mod gtk_theme;
+mod single_instance;
 mod state_dir;
 mod system_theme;
 mod window;
@@ -26,9 +27,16 @@ pub fn run() {
     gtk::glib::set_prgname(Some("Phanes"));
     // Before the window or the frontend read their saved state: files of an
     // older Phanes move from ~/.config/io.nayed.Phanes to ~/.local/state/phanes.
+    let args = cli::parse();
+    // Phanes is already running: it opens the paths, this one is done.
+    let instance = single_instance::claim(&args);
+    if let single_instance::Instance::Forwarded = instance {
+        return;
+    }
     state_dir::migrate();
     tauri::Builder::default()
-        .manage(cli::parse())
+        .manage(args)
+        .manage(single_instance::OpenRequests::default())
         .manage(fs::Watching::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -48,6 +56,10 @@ pub fn run() {
                     }
                 });
             }
+            #[cfg(target_os = "linux")]
+            if let single_instance::Instance::First(conn) = instance {
+                single_instance::serve(conn, app.handle().clone());
+            }
             system_theme::watch(app.handle());
             window::watch_button_layout(app.handle());
             Ok(())
@@ -56,6 +68,7 @@ pub fn run() {
             app_state::load_app_state,
             app_state::save_app_state,
             cli::launch_paths,
+            single_instance::take_open_requests,
             system_theme::system_color_scheme,
             gtk_theme::set_gtk_dark,
             window::title_bar_style,

@@ -68,6 +68,24 @@ function installOutsideChanges(): void {
   };
 }
 
+/**
+ * Simulate a later launch while Phanes runs (`phanes <paths>`), from the
+ * browser console: `__mockLaunch("/home/nayed/notes/todo.md")`. A path ending
+ * in `/` is a folder.
+ */
+const mockOpenRequests: Array<Array<{ path: string; exists: boolean; isDir: boolean }>> = [];
+(window as unknown as Record<string, unknown>).__mockLaunch = async (...paths: string[]) => {
+  mockOpenRequests.push(
+    paths.map((p) => {
+      const isDir = p.endsWith("/");
+      const path = isDir ? p.slice(0, -1) : p;
+      return { path, isDir, exists: isDir || files.has(path) };
+    }),
+  );
+  const { emit } = await import("@tauri-apps/api/event");
+  await emit("open-requests");
+};
+
 let mockGitEntries: Array<{ path: string; state: string; isDir: boolean }> = [
   { path: `${MOCK_ROOT}/notes.md`, state: "modified", isDir: false },
   { path: `${MOCK_ROOT}/todo.md`, state: "added", isDir: false },
@@ -91,6 +109,7 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
   add({
     // Outside changes come from __mockOutsideChange instead.
     watch_dirs: () => null,
+    take_open_requests: () => mockOpenRequests.splice(0),
     // The same search as Rust's search_workspace, simplified (character counts, not UTF-16).
     search_workspace: ({ root, query, unsaved, only }) => {
       const q = String(query);

@@ -252,6 +252,11 @@ phanes .                  # same, for the current directory
 
 Resolve relative paths against the current working directory. A path that doesn't exist opens a new unsaved file at that path. Use Tauri's CLI plugin or `std::env::args` in Rust.
 
+**One Phanes at a time** (`src-tauri/src/single_instance.rs`): while Phanes runs, `phanes notes.md` (or opening a file from Files) opens it in the window already there, which comes to the front, and the new process exits before showing a window.
+- Files open in tabs and the workspace stays, even for a file outside it; with no folder open, the first file's folder becomes the workspace, as at launch. A folder opens as the workspace, asking first about unsaved changes like Open Folder. `phanes` alone brings the window to the front.
+- The first Phanes owns `io.nayed.Phanes.Instance` on the session bus; a later one sends it its paths, already resolved where it started (an AppImage's working directory is its mount, so the running Phanes couldn't), and the launcher's activation token (`XDG_ACTIVATION_TOKEN`, or `DESKTOP_STARTUP_ID` on X11), so GNOME lets the window come forward. Rust queues the paths and emits `open-requests`; the frontend takes them with `take_open_requests` once it has started, so a launch during startup isn't lost.
+- A development build (`tauri dev`) uses `io.nayed.Phanes.Dev.Instance`, apart from an installed Phanes. No session bus, or a running Phanes that doesn't answer within 20 s: the new one opens its own window.
+
 ### Desktop integration
 
 - Install the icons as `share/icons/hicolor/scalable/apps/io.nayed.Phanes.svg` and `share/icons/hicolor/symbolic/apps/io.nayed.Phanes-symbolic.svg`, and generate Tauri's PNG set from `icons/phanes-1024.png` with `npx tauri icon`.
@@ -407,7 +412,7 @@ Do not build these now. The foundations above are there so each one is an additi
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.
 - Focus mode: hide sidebar and tabs, dim everything but the current paragraph.
 - More colorschemes: Tokyo Night, Nord.
-- Single-instance: `phanes file.md` while Phanes is running opens a tab in the existing window.
+- ~~Single-instance~~: done, see [Command line](#command-line).
 
 ---
 

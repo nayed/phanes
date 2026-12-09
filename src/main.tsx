@@ -15,7 +15,7 @@ import "./styles/menu.css";
 import "./styles/dialogs.css";
 import { App } from "./app/App";
 import { installCloseHandler, installMaximizeTracking, installTitleBarStyle } from "./app/lifecycle";
-import { startup } from "./app/startup";
+import { installOpenRequests, startup } from "./app/startup";
 import { installTheme } from "./app/theme";
 import { wireStores } from "./app/wiring";
 import { installKeybindings } from "./commands/keybindings";
@@ -68,6 +68,8 @@ async function start() {
     ),
   );
   void getCurrentWindow().show();
+  // Files sent by later launches (`phanes notes.md` while Phanes runs).
+  void installOpenRequests();
 }
 
 void start();

@@ -103,7 +103,7 @@ phanes notes.md       # open a file; its folder becomes the workspace
 phanes ~/notes        # open a folder as the workspace
 phanes .              # open the current directory
 ```
-A path that doesn't exist opens as a new, unsaved file at that path.
+A path that doesn't exist opens as a new, unsaved file at that path. While Phanes is running, `phanes notes.md` (or opening a file from Files) opens it in the window already there.
 
 ### Keyboard first
 - **Command palette** (`Shift+Ctrl+P`): type a few letters of any command and press Enter.
@@ -273,7 +273,7 @@ Packages built on your machine only run on systems with the same C library (glib
 | `src/dev/` | The fake backend for `npm run dev` in a browser (`browserMock.ts`, `mockFs.ts`) |
 | `src/state/` | Settings, workspace, tabs, file operations, outside changes, search (`search.ts`), git status (`git.ts`) |
 | `src/styles/` | `tokens.css` (colorschemes) and the rest of the CSS |
-| `src-tauri/src/` | `fs.rs` (all file access: the watcher, Go to File's listing, Search in Files, git status), `cli.rs` (command-line arguments), `window.rs` (title bar style), `window_state.rs` (window size), `app_state.rs` and `state_dir.rs` (saved state in `~/.local/state/phanes`), `system_theme.rs` and `gtk_theme.rs` (light/dark), `appimage.rs` (AppImage launcher and wrappers) |
+| `src-tauri/src/` | `fs.rs` (all file access: the watcher, Go to File's listing, Search in Files, git status), `cli.rs` (command-line arguments), `single_instance.rs` (later launches open in the running window), `window.rs` (title bar style), `window_state.rs` (window size), `app_state.rs` and `state_dir.rs` (saved state in `~/.local/state/phanes`), `system_theme.rs` and `gtk_theme.rs` (light/dark), `appimage.rs` (AppImage launcher and wrappers) |
 
 ---
 ## License
