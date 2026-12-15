@@ -76,7 +76,9 @@ const modes: { mode: ViewMode; label: string; command: CommandId }[] = [
  * moves the window and double-clicking toggles maximize (data-tauri-drag-region).
  */
 export function HeaderBar({ title, subtitle }: Props) {
-  const sidebarVisible = useSettings((s) => s.sidebarVisible) && !useFocusMode((s) => s.on);
+  // Both hooks on every render (React needs the same hooks each time): no `&&` between them.
+  const focusMode = useFocusMode((s) => s.on);
+  const sidebarVisible = useSettings((s) => s.sidebarVisible) && !focusMode;
   const viewMode = useSettings((s) => s.viewMode);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ rect: DOMRect; keyboard: boolean } | null>(null);
