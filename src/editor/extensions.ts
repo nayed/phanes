@@ -151,9 +151,9 @@ export function wrapExtension(wrap: boolean): Extension {
 /* ---------- Focus mode ---------- */
 
 /**
- * The blocks focus mode keeps bright, innermost first: a paragraph of a list
- * item or a quote is its own block; on a list or quote mark, the item or the
- * quote is.
+ * The blocks focus mode keeps bright, innermost first: a paragraph of a quote
+ * is its own block; on a quote mark, the quote is. A list is one block
+ * (`LISTS`), whatever inside it the cursor is on.
  */
 const FOCUS_BLOCKS = new Set([
   "Paragraph",
@@ -173,23 +173,33 @@ const FOCUS_BLOCKS = new Set([
   "ProcessingInstructionBlock",
   "LinkReference",
   "HorizontalRule",
-  "ListItem",
   "Blockquote",
   "Frontmatter",
 ]);
 
+/** Lists are one block each: the outermost list around the cursor, nested lists and all. */
+const LISTS = new Set(["BulletList", "OrderedList"]);
+
 /** The lines (first and last line numbers) of the block holding `pos`; its own line on a blank line. */
 function blockLines(state: EditorState, pos: number): { first: number; last: number } {
   const tree = syntaxTree(state);
+  type Node = ReturnType<typeof tree.resolveInner>;
+  const lines = (node: Node) => {
+    // A block's end may sit at the start of the next line (a fenced code's last newline).
+    const to = node.to > node.from && state.doc.lineAt(node.to).from === node.to ? node.to - 1 : node.to;
+    return { first: state.doc.lineAt(node.from).number, last: state.doc.lineAt(Math.max(node.from, to)).number };
+  };
   // A position at a block's very end touches the next position too: look both ways.
   for (const side of [-1, 1] as const) {
-    for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(pos, side); node; node = node.parent) {
-      if (FOCUS_BLOCKS.has(node.name) && node.from <= pos && pos <= node.to) {
-        // A block's end may sit at the start of the next line (a fenced code's last newline).
-        const to = node.to > node.from && state.doc.lineAt(node.to).from === node.to ? node.to - 1 : node.to;
-        return { first: state.doc.lineAt(node.from).number, last: state.doc.lineAt(Math.max(node.from, to)).number };
-      }
+    let block: Node | null = null;
+    let list: Node | null = null;
+    for (let node: Node | null = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (node.from > pos || pos > node.to) continue;
+      if (!block && FOCUS_BLOCKS.has(node.name)) block = node;
+      if (LISTS.has(node.name)) list = node; // keeps climbing: the outermost wins
     }
+    if (list) return lines(list);
+    if (block) return lines(block);
   }
   const line = state.doc.lineAt(pos).number;
   return { first: line, last: line };
