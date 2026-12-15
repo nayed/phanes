@@ -96,8 +96,17 @@ function addTab(tab: Tab, text: string, activate = true): void {
   if (activate) activateTab(tab.id);
 }
 
-/** A new untitled document. `path` gives it a target file (e.g. `phanes new.md`). */
+/**
+ * A new untitled document. `path` gives it a target file (e.g. `phanes new.md`);
+ * a tab that already targets that file is focused instead (`phanes new.md`
+ * again, or `:e new.md`): two would overwrite each other when saved.
+ */
 export function newUntitledTab(path: string | null = null): void {
+  const existing = path ? useTabs.getState().tabs.find((t) => t.path === path) : undefined;
+  if (existing) {
+    activateTab(existing.id);
+    return;
+  }
   addTab(
     { id: newId(), path, title: path ? basename(path) : untitledTitle(), dirty: false, lineEnding: "\n" },
     "",
