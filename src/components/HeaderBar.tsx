@@ -3,6 +3,7 @@ import { Menu, Minus, PanelLeft, Square, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { runCommand, type CommandId } from "../commands/registry";
 import { useSettings, type ViewMode } from "../state/settings";
+import { useFocusMode } from "../state/focus";
 import { useWindowButtons, type WindowButton } from "../state/windowButtons";
 import { COLORSCHEMES, SCHEMES_BY_NAME } from "../app/theme";
 import { tildify } from "../lib/path";
@@ -53,6 +54,7 @@ const mainMenu = (recent: MenuEntry[]): MenuEntry[] => [
     ],
   },
   { kind: "command", id: "view.toggleSidebar" },
+  { kind: "command", id: "view.toggleFocusMode" },
   { kind: "separator" },
   { kind: "command", id: "editor.toggleVim" },
   { kind: "submenu", label: "Vim Options", entries: [{ kind: "command", id: "editor.toggleVimClipboard" }] },
@@ -74,7 +76,7 @@ const modes: { mode: ViewMode; label: string; command: CommandId }[] = [
  * moves the window and double-clicking toggles maximize (data-tauri-drag-region).
  */
 export function HeaderBar({ title, subtitle }: Props) {
-  const sidebarVisible = useSettings((s) => s.sidebarVisible);
+  const sidebarVisible = useSettings((s) => s.sidebarVisible) && !useFocusMode((s) => s.on);
   const viewMode = useSettings((s) => s.viewMode);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ rect: DOMRect; keyboard: boolean } | null>(null);

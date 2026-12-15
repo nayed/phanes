@@ -1,15 +1,15 @@
 /**
  * Every editor behavior is a CodeMirror extension configured here.
- * Later features (focus mode…) are added to `editorExtensions`. Settings that
- * change live (Vim mode, line numbers, wrapping) sit in compartments.
+ * Later features are added to `editorExtensions`. Settings that change live
+ * (Vim mode, line numbers, wrapping, focus mode) sit in compartments.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
-import { indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import {
   Decoration,
   drawSelection,
@@ -127,12 +127,15 @@ const relativeLineNumbers = gutter({
 
 export const lineNumbersCompartment = new Compartment();
 export const wrapCompartment = new Compartment();
+export const focusCompartment = new Compartment();
 
 export interface EditorOptions {
   vim: boolean;
   lineNumbers: boolean;
   relativeLineNumbers: boolean;
   wrap: boolean;
+  /** Focus mode: everything but the cursor's block is dimmed (src/state/focus.ts). */
+  focus: boolean;
 }
 
 export function lineNumbersExtension(o: Pick<EditorOptions, "lineNumbers" | "relativeLineNumbers">): Extension {
@@ -142,6 +145,87 @@ export function lineNumbersExtension(o: Pick<EditorOptions, "lineNumbers" | "rel
 
 export function wrapExtension(wrap: boolean): Extension {
   return wrap ? EditorView.lineWrapping : [];
+}
+
+/* ---------- Focus mode ---------- */
+
+/**
+ * The blocks focus mode keeps bright, innermost first: a paragraph of a list
+ * item or a quote is its own block; on a list or quote mark, the item or the
+ * quote is.
+ */
+const FOCUS_BLOCKS = new Set([
+  "Paragraph",
+  "ATXHeading1",
+  "ATXHeading2",
+  "ATXHeading3",
+  "ATXHeading4",
+  "ATXHeading5",
+  "ATXHeading6",
+  "SetextHeading1",
+  "SetextHeading2",
+  "FencedCode",
+  "CodeBlock",
+  "Table",
+  "HTMLBlock",
+  "CommentBlock",
+  "ProcessingInstructionBlock",
+  "LinkReference",
+  "HorizontalRule",
+  "ListItem",
+  "Blockquote",
+  "Frontmatter",
+]);
+
+/** The lines (first and last line numbers) of the block holding the cursor; its own line on a blank line. */
+function focusedLines(state: EditorState): { first: number; last: number } {
+  const head = state.selection.main.head;
+  const tree = syntaxTree(state);
+  // The cursor at a block's very end touches the next position too: look both ways.
+  for (const side of [-1, 1] as const) {
+    for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(head, side); node; node = node.parent) {
+      if (FOCUS_BLOCKS.has(node.name) && node.from <= head && head <= node.to) {
+        // A block's end may sit at the start of the next line (a fenced code's last newline).
+        const to = node.to > node.from && state.doc.lineAt(node.to).from === node.to ? node.to - 1 : node.to;
+        return { first: state.doc.lineAt(node.from).number, last: state.doc.lineAt(Math.max(node.from, to)).number };
+      }
+    }
+  }
+  const line = state.doc.lineAt(head).number;
+  return { first: line, last: line };
+}
+
+const dimmed = Decoration.line({ class: "cm-focus-dimmed" });
+
+/** Dims every visible line outside the cursor's block. */
+const focusDimming = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.state) !== syntaxTree(u.startState)) {
+        this.decorations = this.build(u.view);
+      }
+    }
+    build(view: EditorView): DecorationSet {
+      const { first, last } = focusedLines(view.state);
+      const builder = new RangeSetBuilder<Decoration>();
+      const doc = view.state.doc;
+      for (const { from, to } of view.visibleRanges) {
+        for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
+          if (n < first || n > last) builder.add(doc.line(n).from, doc.line(n).from, dimmed);
+        }
+      }
+      return builder.finish();
+    }
+  },
+  { decorations: (p) => p.decorations },
+);
+
+export function focusExtension(on: boolean): Extension {
+  return on ? focusDimming : [];
 }
 
 /* ---------- Assembly ---------- */
@@ -164,6 +248,7 @@ export function editorExtensions(hooks: EditorHooks, options: EditorOptions): Ex
     rectangularSelection(),
     EditorState.allowMultipleSelections.of(true),
     wrapCompartment.of(wrapExtension(options.wrap)),
+    focusCompartment.of(focusExtension(options.focus)),
     indentUnit.of("  "),
     EditorState.tabSize.of(4),
     // A YAML front matter block at the top is YAML, not markdown (without

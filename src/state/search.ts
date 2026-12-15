@@ -13,6 +13,7 @@ import { getDocText, revealInEditor } from "../editor/documents";
 import { onFilesChanged, searchWorkspace, type SearchHit, type SearchResults } from "../lib/fs";
 import { isInside, isMarkdown } from "../lib/path";
 import { useEditorStatus } from "./editorStatus";
+import { revealSidebar } from "./focus";
 import { useGit } from "./git";
 import { useSettings } from "./settings";
 import { activeTab, openFile, useTabs, type Tab } from "./tabs";
@@ -46,7 +47,7 @@ const searchable = (query: string) => query.trim() !== "";
 
 /** Show the search view (and the sidebar if it was hidden), its field focused. */
 export function showSearch(): void {
-  if (!useSettings.getState().sidebarVisible) useSettings.getState().set({ sidebarVisible: true });
+  revealSidebar();
   useSearch.setState((s) => ({ open: true, focusRequest: s.focusRequest + 1 }));
   if (searchable(useSearch.getState().query)) scheduleFull(0);
 }

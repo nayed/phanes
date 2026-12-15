@@ -40,7 +40,7 @@ The screens:
 | --- | --- | --- |
 | App shell | **Tauri 2** | Uses WebKitGTK on Linux. Binary name `phanes`, app identifier `io.nayed.Phanes`, product name `Phanes`. |
 | UI | **React + TypeScript + Vite** | Function components and hooks. Keep state simple (React state/context or a small store like Zustand); no heavy framework. |
-| Editor | **CodeMirror 6** | `@codemirror/lang-markdown` with the GFM extensions. Never a plain `<textarea>`: features like Vim mode and synced scroll (and later focus mode) are CodeMirror extensions. |
+| Editor | **CodeMirror 6** | `@codemirror/lang-markdown` with the GFM extensions. Never a plain `<textarea>`: features like Vim mode, synced scroll and focus mode are CodeMirror extensions. |
 | Markdown → HTML | **unified**: `remark-parse` → `remark-frontmatter` → `remark-gfm` → `remark-rehype` → `rehype-raw` → `rehype-sanitize` → `rehype-stringify`, with Phanes' own plugins in between (`src/markdown/render.ts`) | Each later feature (math, Mermaid) is one more plugin. Front matter, GitHub alerts (`> [!NOTE]` etc.), code highlighting and local images are plugins already. |
 | Code highlighting in preview | **Shiki**, with each colorscheme's own light and dark theme (`src/markdown/plugins/highlight.ts`; GitHub Default uses `github-light-default` / `github-dark-default`) | Code colors match the app colorscheme, adjusted to 4.5:1 contrast on its code background. |
 | Fonts | **Inter** (interface and preview), **JetBrains Mono** (editor and code) | Bundle both locally with `@fontsource/*`. No Google Fonts or any other network request. |
@@ -97,7 +97,7 @@ Header bar, 48 px tall, from left to right:
 - **Sidebar toggle** (panel-left icon). Shows and hides the workspace sidebar. Shown in its pressed state while the sidebar is visible.
 - **Title**, centered: the active file's name in bold, and below it the workspace path and save state, e.g. `~/notes · Saved` or `~/notes · Unsaved changes`. Abbreviate the home directory as `~`.
 - **View switcher**: a segmented control with *Editor*, *Split*, *Preview*. The active segment is raised (window background, small shadow, semi-bold).
-- **Main menu** (hamburger). Items: Open Folder…, Recent Folders ▸ (the last 5 folders opened, other than the open one, shown with `~`; then Clear Recent Folders; hidden when empty; a folder that can't be opened anymore leaves the list), New File, Save, Save As…, Color Scheme ▸ (the colorschemes, alphabetical, then Follow System / Light / Dark), Show Sidebar, Vim Mode, Vim Options ▸ (Use System Clipboard), Relative Line Numbers, Keyboard Shortcuts, About Phanes, Quit.
+- **Main menu** (hamburger). Items: Open Folder…, Recent Folders ▸ (the last 5 folders opened, other than the open one, shown with `~`; then Clear Recent Folders; hidden when empty; a folder that can't be opened anymore leaves the list), New File, Save, Save As…, Color Scheme ▸ (the colorschemes, alphabetical, then Follow System / Light / Dark), Show Sidebar, Focus Mode, Vim Mode, Vim Options ▸ (Use System Clipboard), Relative Line Numbers, Keyboard Shortcuts, About Phanes, Quit.
 - **Window controls**: minimize, maximize/restore, close. Round 24 px buttons with 12 px icons, 10 px apart, on the right. Which buttons show, and on which side, follows the desktop's button layout (GNOME Tweaks › Windows › Titlebar Buttons; GTK's `gtk-decoration-layout`), also while Phanes is running: buttons placed on the left come before the sidebar toggle.
 
 Dragging the header moves the window; double-clicking it toggles maximize.
@@ -170,7 +170,16 @@ A tab strip above the editor and preview, to the right of the sidebar, as in `01
 - **Editor**: the editor fills the area.
 - **Preview**: the preview fills the area, the document centered at its reading width.
 - Switch with the header's segmented control or `Ctrl+1` / `Ctrl+2` / `Ctrl+3`. Remember the last mode.
-- The sidebar and tabs stay visible in all three modes.
+- The sidebar and tabs stay visible in all three modes, except in focus mode.
+
+### Focus mode
+
+`F8` (command `view.toggleFocusMode`, Focus Mode in the main menu, checked while on) hides the sidebar and the tabs, and the editor dims everything but the block the cursor is in (`src/state/focus.ts`, `focusExtension` in `src/editor/extensions.ts`). The header bar, the status bar and the view mode stay as they are; the preview isn't dimmed.
+
+- The block is the innermost of: a paragraph, a heading, a fenced or indented code block, a table, an HTML block, a rule, the front matter; on a list item's or a quote's mark, the item or the quote. Each list item's paragraph is its own block. On a blank line, only that line stays bright.
+- Dimmed lines have 35% opacity (no extra color tokens: the colorscheme's own colors fade), with a short fade (none with reduced motion).
+- Not remembered between launches. The sidebar's own setting is left alone, so leaving focus mode brings the window back as it was.
+- Anything that needs the sidebar leaves focus mode first: `F9` and the sidebar button (Show Sidebar is unchecked in focus mode), Search in Files, and `:Ex` in Vim mode.
 
 ### Synced scroll (basic)
 
@@ -384,6 +393,7 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `tab.next` / `tab.previous` | Next / Previous Tab | `Ctrl+Tab` / `Shift+Ctrl+Tab` (also `Ctrl+PageDown` / `Ctrl+PageUp`) |
 | `view.editor` / `view.split` / `view.preview` | Editor / Split / Preview | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` |
 | `view.toggleSidebar` | Show Sidebar | `F9` |
+| `view.toggleFocusMode` | Focus Mode | `F8` |
 | `view.toggleSyncScroll` | Synced Scroll | |
 | `editor.toggleVim` | Vim Mode (see [`VIM.md`](VIM.md)) | |
 | `editor.toggleVimClipboard` | Use System Clipboard (Vim Options) | |
@@ -410,7 +420,7 @@ Do not build these now. The foundations above are there so each one is an additi
 - Mermaid diagrams and math (`$…$`, `$$…$$` with KaTeX), as remark/rehype plugins.
 - Outline panel (document headings) as a second sidebar tab.
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.
-- Focus mode: hide sidebar and tabs, dim everything but the current paragraph.
+- ~~Focus mode~~: done, see [Focus mode](#focus-mode).
 - More colorschemes: Tokyo Night, Nord.
 - ~~Single-instance~~: done, see [Command line](#command-line).
 

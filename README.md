@@ -47,6 +47,7 @@ In Orphic mythology, **Phanes** is the primordial god hatched from the cosmic eg
 - The file's path (shortened like Vim's, `~/n/p/notes.md`), cursor position and word count in the status bar.
 - Saving keeps the file's original line endings; files with Windows line endings show `CRLF` in the status bar.
 - **Relative line numbers**, as an option (main menu, or `:set rnu` in Vim mode).
+- **Focus mode** (`F8`): hides the sidebar and tabs and dims everything but the paragraph you're in.
 
 ### Vim mode
 ![Vim mode enable example](./docs/images/vim-visual.png "Vim mode enable example")
@@ -271,7 +272,7 @@ Packages built on your machine only run on systems with the same C library (glib
 | `src/commands/` | The command registry and keyboard shortcuts |
 | `src/lib/fs.ts` | The only module that talks to Rust about files: the file watcher, Go to File's listing, Search in Files and git status too |
 | `src/dev/` | The fake backend for `npm run dev` in a browser (`browserMock.ts`, `mockFs.ts`) |
-| `src/state/` | Settings, workspace, tabs, file operations, outside changes, search (`search.ts`), git status (`git.ts`) |
+| `src/state/` | Settings, workspace, tabs, file operations, outside changes, search (`search.ts`), git status (`git.ts`), focus mode (`focus.ts`) |
 | `src/styles/` | `tokens.css` (colorschemes) and the rest of the CSS |
 | `src-tauri/src/` | `fs.rs` (all file access: the watcher, Go to File's listing, Search in Files, git status), `cli.rs` (command-line arguments), `single_instance.rs` (later launches open in the running window), `window.rs` (title bar style), `window_state.rs` (window size), `app_state.rs` and `state_dir.rs` (saved state in `~/.local/state/phanes`), `system_theme.rs` and `gtk_theme.rs` (light/dark), `appimage.rs` (AppImage launcher and wrappers) |
 

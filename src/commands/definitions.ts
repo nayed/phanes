@@ -1,5 +1,6 @@
 import { quit } from "../app/lifecycle";
 import { openPalette, showPanel } from "../state/dialogs";
+import { revealSidebar, sidebarShown, toggleFocusMode, useFocusMode } from "../state/focus";
 import { showSearch } from "../state/search";
 import { useSettings, type ColorSchemePreference, type SchemeId, type ViewMode } from "../state/settings";
 import { copyPath, createItem, duplicateItem, revealItem, startRename, trashItem } from "../state/fileOps";
@@ -157,8 +158,16 @@ export function registerAllCommands(): void {
       id: "view.toggleSidebar",
       label: "Show Sidebar",
       shortcut: "F9",
-      run: () => settings().set({ sidebarVisible: !settings().sidebarVisible }),
-      isChecked: () => settings().sidebarVisible,
+      // In focus mode the sidebar is hidden whatever this says: F9 leaves focus mode to show it.
+      run: () => (sidebarShown() ? settings().set({ sidebarVisible: false }) : revealSidebar()),
+      isChecked: sidebarShown,
+    },
+    {
+      id: "view.toggleFocusMode",
+      label: "Focus Mode",
+      shortcut: "F8",
+      run: toggleFocusMode,
+      isChecked: () => useFocusMode.getState().on,
     },
     {
       id: "view.toggleSyncScroll",

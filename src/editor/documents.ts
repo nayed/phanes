@@ -5,6 +5,8 @@ import {
   lineNumbersCompartment,
   lineNumbersExtension,
   wrapCompartment,
+  focusCompartment,
+  focusExtension,
   wrapExtension,
   type EditorOptions,
 } from "./extensions";
@@ -36,7 +38,7 @@ export function setDocUpdateHandler(fn: UpdateHandler): void {
 
 /* ---------- Options shared by every tab ---------- */
 
-let options: EditorOptions = { vim: false, lineNumbers: true, relativeLineNumbers: false, wrap: true };
+let options: EditorOptions = { vim: false, lineNumbers: true, relativeLineNumbers: false, wrap: true, focus: false };
 
 export function getEditorOptions(): EditorOptions {
   return options;
@@ -54,6 +56,7 @@ export function setEditorOptions(patch: Partial<EditorOptions>): void {
     effects.push(lineNumbersCompartment.reconfigure(lineNumbersExtension(next)));
   }
   if (next.wrap !== options.wrap) effects.push(wrapCompartment.reconfigure(wrapExtension(next.wrap)));
+  if (next.focus !== options.focus) effects.push(focusCompartment.reconfigure(focusExtension(next.focus)));
   options = next;
   if (!effects.length) return;
   for (const [id, doc] of docs) {

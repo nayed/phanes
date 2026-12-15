@@ -12,6 +12,7 @@ import { runCommand } from "../commands/registry";
 import { pathInfo } from "../lib/fs";
 import { dirname, expandHome, resolve } from "../lib/path";
 import { hideSearch } from "../state/search";
+import { revealSidebar } from "../state/focus";
 import { useSettings, type SchemeId } from "../state/settings";
 import {
   activeTab,
@@ -124,7 +125,7 @@ function defineExCommands(): void {
   defineEx("tabnext", "tabn", () => void runCommand("tab.next"));
   defineEx("tabprevious", "tabp", () => void runCommand("tab.previous"));
   defineEx("Explore", "Ex", () => {
-    if (!useSettings.getState().sidebarVisible) void runCommand("view.toggleSidebar");
+    revealSidebar();
     // The file tree, not Search in Files: the view switches back if needed.
     hideSearch();
     // The tree renders right after when the sidebar was hidden or showed the search.

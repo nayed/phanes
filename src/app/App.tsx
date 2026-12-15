@@ -10,6 +10,7 @@ import { getView } from "../editor/documents";
 import { Editor } from "../editor/Editor";
 import { Preview } from "../markdown/Preview";
 import { dirname, tildify } from "../lib/path";
+import { useFocusMode } from "../state/focus";
 import { useSettings } from "../state/settings";
 import { activeTab, openFile, useTabs } from "../state/tabs";
 import { useWorkspace } from "../state/workspace";
@@ -17,7 +18,8 @@ import { setWindowTitle } from "./lifecycle";
 import { installSyncScroll } from "./syncScroll";
 
 export function App() {
-  const sidebarVisible = useSettings((s) => s.sidebarVisible);
+  const focusMode = useFocusMode((s) => s.on);
+  const sidebarVisible = useSettings((s) => s.sidebarVisible) && !focusMode;
   const viewMode = useSettings((s) => s.viewMode);
   const root = useWorkspace((s) => s.root);
   const tab = useTabs(activeTab);
@@ -44,7 +46,7 @@ export function App() {
         <div className="workbench">
           {sidebarVisible && <Sidebar activePath={tab?.path ?? null} onOpenFile={(p) => void openFile(p)} />}
           <div className="main-column">
-            {hasTabs && <TabStrip />}
+            {hasTabs && !focusMode && <TabStrip />}
             {hasTabs && <DiskBanner />}
             <div className="panes" hidden={!hasTabs} data-view={viewMode}>
               <section className="pane pane-editor" aria-label="Markdown source">

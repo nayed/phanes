@@ -28,6 +28,7 @@ export type CommandId =
   | "view.preview"
   | "view.toggleSidebar"
   | "view.toggleSyncScroll"
+  | "view.toggleFocusMode"
   | "editor.toggleVim"
   | "editor.toggleVimClipboard"
   | "editor.toggleRelativeNumbers"
