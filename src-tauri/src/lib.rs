@@ -25,14 +25,14 @@ pub fn run() {
     // name that go with the window (KDE shows a generic icon otherwise).
     #[cfg(target_os = "linux")]
     gtk::glib::set_prgname(Some("Phanes"));
-    // Before the window or the frontend read their saved state: files of an
-    // older Phanes move from ~/.config/io.nayed.Phanes to ~/.local/state/phanes.
     let args = cli::parse();
     // Phanes is already running: it opens the paths, this one is done.
     let instance = single_instance::claim(&args);
     if let single_instance::Instance::Forwarded = instance {
         return;
     }
+    // Before the window or the frontend read their saved state: files of an
+    // older Phanes move from ~/.config/io.nayed.Phanes to ~/.local/state/phanes.
     state_dir::migrate();
     tauri::Builder::default()
         .manage(args)
