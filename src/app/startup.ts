@@ -11,7 +11,8 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /**
  * Open what a launch names. The workspace becomes the first path's folder
- * (or the folder itself) when it is a folder, or when no workspace is open;
+ * (or the folder itself) when it is a folder, or when no workspace is open
+ * (if the user cancels leaving the current one, nothing is opened);
  * files are opened in tabs, and one that does not exist as a new unsaved file
  * at that path.
  */
@@ -20,8 +21,9 @@ async function openLaunchPaths(args: LaunchPath[]): Promise<void> {
   if (first.isDir || !useWorkspace.getState().root) {
     const workspace = first.isDir ? first.path : dirname(first.path);
     try {
-      // Asks first about unsaved changes, like Open Folder; "Cancel" keeps the workspace.
-      if ((await pathInfo(workspace)).isDir) await openWorkspace(workspace);
+      // Asks first about unsaved changes, like Open Folder. "Cancel" keeps the
+      // workspace and drops the whole launch: its files belong to the other folder.
+      if ((await pathInfo(workspace)).isDir && !(await openWorkspace(workspace))) return;
     } catch (err) {
       showToast(message(err));
     }
