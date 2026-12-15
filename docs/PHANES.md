@@ -176,8 +176,8 @@ A tab strip above the editor and preview, to the right of the sidebar, as in `01
 
 `F8` (command `view.toggleFocusMode`, Focus Mode in the main menu, checked while on) hides the sidebar and the tabs, and the editor dims everything but the block the cursor is in (`src/state/focus.ts`, `focusExtension` in `src/editor/extensions.ts`). The header bar, the status bar and the view mode stay as they are; the preview isn't dimmed.
 
-- The block is the innermost of: a paragraph, a heading, a fenced or indented code block, a table, an HTML block, a rule, the front matter; on a list item's or a quote's mark, the item or the quote. Each list item's paragraph is its own block. On a blank line, only that line stays bright.
-- Dimmed lines have 35% opacity (no extra color tokens: the colorscheme's own colors fade), with a short fade (none with reduced motion).
+- The block is the innermost of: a paragraph, a heading, a fenced or indented code block, a table, an HTML block, a rule, the front matter; on a list item's or a quote's mark, the item or the quote. Each list item's paragraph is its own block. On a blank line, only that line stays bright. With a selection, every block it touches stays bright, so a selection never lies on dimmed lines.
+- Dimmed lines and their line numbers have 35% opacity (no extra color tokens: the colorscheme's own colors fade), with a short fade (none with reduced motion).
 - Not remembered between launches. The sidebar's own setting is left alone, so leaving focus mode brings the window back as it was.
 - Anything that needs the sidebar leaves focus mode first: `F9` and the sidebar button (Show Sidebar is unchecked in focus mode), Search in Files, and `:Ex` in Vim mode.
 

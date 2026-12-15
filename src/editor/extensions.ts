@@ -9,13 +9,14 @@ import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, RangeSetBuilder, type Extension } from "@codemirror/state";
 import {
   Decoration,
   drawSelection,
   dropCursor,
   EditorView,
   gutter,
+  gutterLineClass,
   GutterMarker,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -177,27 +178,37 @@ const FOCUS_BLOCKS = new Set([
   "Frontmatter",
 ]);
 
-/** The lines (first and last line numbers) of the block holding the cursor; its own line on a blank line. */
-function focusedLines(state: EditorState): { first: number; last: number } {
-  const head = state.selection.main.head;
+/** The lines (first and last line numbers) of the block holding `pos`; its own line on a blank line. */
+function blockLines(state: EditorState, pos: number): { first: number; last: number } {
   const tree = syntaxTree(state);
-  // The cursor at a block's very end touches the next position too: look both ways.
+  // A position at a block's very end touches the next position too: look both ways.
   for (const side of [-1, 1] as const) {
-    for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(head, side); node; node = node.parent) {
-      if (FOCUS_BLOCKS.has(node.name) && node.from <= head && head <= node.to) {
+    for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (FOCUS_BLOCKS.has(node.name) && node.from <= pos && pos <= node.to) {
         // A block's end may sit at the start of the next line (a fenced code's last newline).
         const to = node.to > node.from && state.doc.lineAt(node.to).from === node.to ? node.to - 1 : node.to;
         return { first: state.doc.lineAt(node.from).number, last: state.doc.lineAt(Math.max(node.from, to)).number };
       }
     }
   }
-  const line = state.doc.lineAt(head).number;
+  const line = state.doc.lineAt(pos).number;
   return { first: line, last: line };
+}
+
+/**
+ * The lines focus mode keeps bright: the cursor's block, or with a selection,
+ * every block it touches (a selection never lies on dimmed lines).
+ */
+function focusedLines(state: EditorState): { first: number; last: number } {
+  const { from, to } = state.selection.main;
+  const start = blockLines(state, from);
+  const end = from === to ? start : blockLines(state, to);
+  return { first: Math.min(start.first, end.first), last: Math.max(start.last, end.last) };
 }
 
 const dimmed = Decoration.line({ class: "cm-focus-dimmed" });
 
-/** Dims every visible line outside the cursor's block. */
+/** Dims every visible line outside the focused lines. */
 const focusDimming = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
@@ -224,8 +235,30 @@ const focusDimming = ViewPlugin.fromClass(
   { decorations: (p) => p.decorations },
 );
 
+class DimmedGutterLine extends GutterMarker {
+  elementClass = "cm-focus-dimmed";
+}
+const dimmedGutterLine = new DimmedGutterLine();
+
+/** The last gutter markers built, reused while the document and the focused lines stay the same. */
+let gutterCache: { doc: EditorState["doc"]; first: number; last: number; set: RangeSet<GutterMarker> } | null = null;
+
+/** The line numbers of dimmed lines fade too (the gutter is drawn apart from the lines). */
+const focusGutter = gutterLineClass.compute(["doc", "selection"], (state) => {
+  const { first, last } = focusedLines(state);
+  if (gutterCache && gutterCache.doc === state.doc && gutterCache.first === first && gutterCache.last === last) {
+    return gutterCache.set;
+  }
+  const builder = new RangeSetBuilder<GutterMarker>();
+  for (let n = 1; n <= state.doc.lines; n++) {
+    if (n < first || n > last) builder.add(state.doc.line(n).from, state.doc.line(n).from, dimmedGutterLine);
+  }
+  gutterCache = { doc: state.doc, first, last, set: builder.finish() };
+  return gutterCache.set;
+});
+
 export function focusExtension(on: boolean): Extension {
-  return on ? focusDimming : [];
+  return on ? [focusDimming, focusGutter] : [];
 }
 
 /* ---------- Assembly ---------- */
