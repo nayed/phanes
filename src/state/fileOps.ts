@@ -4,6 +4,7 @@ import { focusEditor } from "../editor/documents";
 import { createDir, createFile, duplicatePath, pathInfo, renamePath, revealPath, trashPath } from "../lib/fs";
 import { basename, dirname, extname, isInside, join, rebase } from "../lib/path";
 import { ask, showToast } from "./dialogs";
+import { revealSidebar } from "./focus";
 import { activeTab, dropTabsInside, newUntitledTab, onPathRenamed, openFile, tabsInside } from "./tabs";
 import { refreshTree, setExpanded, useWorkspace } from "./workspace";
 
@@ -24,8 +25,8 @@ async function freeName(folder: string, base: string, ext: string): Promise<stri
 
 /**
  * New File / New Folder: create it inside the target folder (or next to the
- * target file), then start renaming it inline. Without a workspace, New File
- * opens an untitled tab instead.
+ * target file), then start renaming it inline in the sidebar, shown first if
+ * hidden. Without a workspace, New File opens an untitled tab instead.
  */
 export async function createItem(kind: "file" | "folder", ctx: CommandContext): Promise<void> {
   const folder = targetFolder(ctx);
@@ -39,6 +40,8 @@ export async function createItem(kind: "file" | "folder", ctx: CommandContext): 
   const root = useWorkspace.getState().root;
   if (folder !== root) await setExpanded(folder, true);
   await refreshTree();
+  // The name is typed in the tree: show it (and leave focus mode) if hidden.
+  revealSidebar();
   useWorkspace.setState({ selected: path, renaming: { path, isNew: true } });
 }
 
