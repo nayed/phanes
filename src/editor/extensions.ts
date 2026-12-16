@@ -184,6 +184,11 @@ const GROUPS = new Set(["BulletList", "OrderedList", "Blockquote"]);
 
 /** The lines (first and last line numbers) of the block holding `pos`; its own line on a blank line. */
 function blockLines(state: EditorState, pos: number): { first: number; last: number } {
+  // In a line's indentation (column 0 of an indented code block, Home, `0` in
+  // Vim), the block starts after it: look from the line's first character.
+  const at = state.doc.lineAt(pos);
+  const indent = /^\s*/.exec(at.text)![0].length;
+  if (pos - at.from < indent && indent < at.text.length) pos = at.from + indent;
   const tree = syntaxTree(state);
   type Node = ReturnType<typeof tree.resolveInner>;
   const lines = (from: number, to: number) => {
