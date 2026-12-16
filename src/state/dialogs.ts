@@ -33,8 +33,14 @@ interface DialogStore {
 
 export const useDialogs = create<DialogStore>(() => ({ alert: null, panel: null, palette: null, paletteQuery: "", toast: null }));
 
-/** Show an alert dialog (libadwaita AdwAlertDialog style) and resolve with the chosen button id. */
+/**
+ * Show an alert dialog (libadwaita AdwAlertDialog style) and resolve with the chosen button id.
+ * One shows at a time: a new one cancels the one showing (its `cancelId`), so
+ * whoever waits on it goes on (a launch that asked, then a close request's own question).
+ */
 export function ask(request: AlertRequest): Promise<string> {
+  const showing = useDialogs.getState().alert;
+  if (showing) showing.resolve(showing.cancelId);
   return new Promise((resolve) => {
     useDialogs.setState({
       alert: {
