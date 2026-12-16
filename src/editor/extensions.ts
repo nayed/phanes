@@ -9,7 +9,7 @@ import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, RangeSet, RangeSetBuilder, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, RangeSetBuilder, StateField, type Extension } from "@codemirror/state";
 import {
   Decoration,
   drawSelection,
@@ -298,20 +298,32 @@ class DimmedGutterLine extends GutterMarker {
 }
 const dimmedGutterLine = new DimmedGutterLine();
 
-/** The last gutter markers built, reused while the document and the focused lines stay the same. */
-let gutterCache: { doc: EditorState["doc"]; key: string; set: RangeSet<GutterMarker> } | null = null;
+type DimmedGutter = { key: string; set: RangeSet<GutterMarker> };
 
-/** The line numbers of dimmed lines fade too (the gutter is drawn apart from the lines). */
-const focusGutter = gutterLineClass.compute(["doc", "selection"], (state) => {
+/** The gutter markers of the dimmed lines; `prev` is reused while the document and the focused lines stay the same. */
+function dimmedGutter(state: EditorState, prev: DimmedGutter | null): DimmedGutter {
   const bright = focusedLines(state);
   const key = bright.map((l) => `${l.first}-${l.last}`).join(",");
-  if (gutterCache && gutterCache.doc === state.doc && gutterCache.key === key) return gutterCache.set;
+  if (prev && prev.key === key) return prev;
   const builder = new RangeSetBuilder<GutterMarker>();
   eachDimmedLine(bright, 1, state.doc.lines, (n) =>
     builder.add(state.doc.line(n).from, state.doc.line(n).from, dimmedGutterLine),
   );
-  gutterCache = { doc: state.doc, key, set: builder.finish() };
-  return gutterCache.set;
+  return { key, set: builder.finish() };
+}
+
+/**
+ * The line numbers of dimmed lines fade too (the gutter is drawn apart from
+ * the lines). Rebuilt when the lines are: on edits, on selection changes, and
+ * when the background parse finishes (a long block found whole).
+ */
+const focusGutter = StateField.define<DimmedGutter>({
+  create: (state) => dimmedGutter(state, null),
+  update: (value, tr) =>
+    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)
+      ? dimmedGutter(tr.state, tr.docChanged ? null : value)
+      : value,
+  provide: (field) => gutterLineClass.from(field, (value) => value.set),
 });
 
 export function focusExtension(on: boolean): Extension {
