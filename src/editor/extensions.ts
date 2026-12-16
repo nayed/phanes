@@ -225,15 +225,38 @@ function blockLines(state: EditorState, pos: number): { first: number; last: num
   return { first: line, last: line };
 }
 
+type Lines = { first: number; last: number };
+
 /**
- * The lines focus mode keeps bright: the cursor's block, or with a selection,
- * every block it touches (a selection never lies on dimmed lines).
+ * The lines focus mode keeps bright, sorted and merged: the block of every
+ * cursor, and every block a selection touches (no selection lies on dimmed
+ * lines: Ctrl+D, Ctrl+click, a rectangular selection, Vim's visual block).
  */
-function focusedLines(state: EditorState): { first: number; last: number } {
-  const { from, to } = state.selection.main;
-  const start = blockLines(state, from);
-  const end = from === to ? start : blockLines(state, to);
-  return { first: Math.min(start.first, end.first), last: Math.max(start.last, end.last) };
+function focusedLines(state: EditorState): Lines[] {
+  const spans = state.selection.ranges
+    .map((r) => {
+      const start = blockLines(state, r.from);
+      const end = r.empty ? start : blockLines(state, r.to);
+      return { first: Math.min(start.first, end.first), last: Math.max(start.last, end.last) };
+    })
+    .sort((a, b) => a.first - b.first);
+  const merged: Lines[] = [];
+  for (const span of spans) {
+    const prev = merged[merged.length - 1];
+    if (prev && span.first <= prev.last + 1) prev.last = Math.max(prev.last, span.last);
+    else merged.push(span);
+  }
+  return merged;
+}
+
+/** Calls `dim` with each line number from `from` to `to` outside the bright lines. */
+function eachDimmedLine(bright: Lines[], from: number, to: number, dim: (n: number) => void): void {
+  let i = 0;
+  for (let n = from; n <= to; n++) {
+    while (i < bright.length && bright[i].last < n) i++;
+    if (i < bright.length && bright[i].first <= n) continue;
+    dim(n);
+  }
 }
 
 const dimmed = Decoration.line({ class: "cm-focus-dimmed" });
@@ -251,13 +274,13 @@ const focusDimming = ViewPlugin.fromClass(
       }
     }
     build(view: EditorView): DecorationSet {
-      const { first, last } = focusedLines(view.state);
+      const bright = focusedLines(view.state);
       const builder = new RangeSetBuilder<Decoration>();
       const doc = view.state.doc;
       for (const { from, to } of view.visibleRanges) {
-        for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
-          if (n < first || n > last) builder.add(doc.line(n).from, doc.line(n).from, dimmed);
-        }
+        eachDimmedLine(bright, doc.lineAt(from).number, doc.lineAt(to).number, (n) =>
+          builder.add(doc.line(n).from, doc.line(n).from, dimmed),
+        );
       }
       return builder.finish();
     }
@@ -271,19 +294,18 @@ class DimmedGutterLine extends GutterMarker {
 const dimmedGutterLine = new DimmedGutterLine();
 
 /** The last gutter markers built, reused while the document and the focused lines stay the same. */
-let gutterCache: { doc: EditorState["doc"]; first: number; last: number; set: RangeSet<GutterMarker> } | null = null;
+let gutterCache: { doc: EditorState["doc"]; key: string; set: RangeSet<GutterMarker> } | null = null;
 
 /** The line numbers of dimmed lines fade too (the gutter is drawn apart from the lines). */
 const focusGutter = gutterLineClass.compute(["doc", "selection"], (state) => {
-  const { first, last } = focusedLines(state);
-  if (gutterCache && gutterCache.doc === state.doc && gutterCache.first === first && gutterCache.last === last) {
-    return gutterCache.set;
-  }
+  const bright = focusedLines(state);
+  const key = bright.map((l) => `${l.first}-${l.last}`).join(",");
+  if (gutterCache && gutterCache.doc === state.doc && gutterCache.key === key) return gutterCache.set;
   const builder = new RangeSetBuilder<GutterMarker>();
-  for (let n = 1; n <= state.doc.lines; n++) {
-    if (n < first || n > last) builder.add(state.doc.line(n).from, state.doc.line(n).from, dimmedGutterLine);
-  }
-  gutterCache = { doc: state.doc, first, last, set: builder.finish() };
+  eachDimmedLine(bright, 1, state.doc.lines, (n) =>
+    builder.add(state.doc.line(n).from, state.doc.line(n).from, dimmedGutterLine),
+  );
+  gutterCache = { doc: state.doc, key, set: builder.finish() };
   return gutterCache.set;
 });
 
