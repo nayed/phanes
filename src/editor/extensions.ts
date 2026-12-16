@@ -200,19 +200,28 @@ function blockLines(state: EditorState, pos: number): { first: number; last: num
     if (isIntro(node) && next && GROUPS.has(next.name)) return lines(node.from, next.to);
     return lines(node.from, node.to);
   };
+  // A fence not closed yet runs to the end of the document, the line being typed included.
+  const openFence = (node: Node) =>
+    node.name === "FencedCode" && !(node.lastChild?.name === "CodeMark" && node.lastChild.from > node.from);
+  // A block ending with its newline (the front matter's, a fence's) ends at the
+  // start of the next line: a position there is on that line, past the block.
+  const past = (node: Node) =>
+    pos === node.to && node.to > node.from && state.doc.lineAt(pos).from === pos && !openFence(node);
+  const line = state.doc.lineAt(pos).number;
+  // The cursor's own line is always bright.
+  const withLine = (r: { first: number; last: number }) => ({ first: Math.min(r.first, line), last: Math.max(r.last, line) });
   // A position at a block's very end touches the next position too: look both ways.
   for (const side of [-1, 1] as const) {
     let block: Node | null = null;
     let group: Node | null = null;
     for (let node: Node | null = tree.resolveInner(pos, side); node; node = node.parent) {
-      if (node.from > pos || pos > node.to) continue;
+      if (node.from > pos || pos > node.to || past(node)) continue;
       if (!block && FOCUS_BLOCKS.has(node.name)) block = node;
       if (GROUPS.has(node.name)) group = node; // keeps climbing: the outermost wins
     }
-    if (group) return withIntro(group);
-    if (block) return withIntro(block);
+    if (group) return withLine(withIntro(group));
+    if (block) return withLine(withIntro(block));
   }
-  const line = state.doc.lineAt(pos).number;
   return { first: line, last: line };
 }
 
