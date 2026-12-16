@@ -153,7 +153,8 @@ export function wrapExtension(wrap: boolean): Extension {
 /**
  * The blocks focus mode keeps bright, innermost first: a paragraph of a quote
  * is its own block; on a quote mark, the quote is. A list is one block
- * (`LISTS`), whatever inside it the cursor is on.
+ * (`LISTS`), whatever inside it the cursor is on, with the paragraph that
+ * introduces it (ending with a colon) right before it.
  */
 const FOCUS_BLOCKS = new Set([
   "Paragraph",
@@ -184,10 +185,19 @@ const LISTS = new Set(["BulletList", "OrderedList"]);
 function blockLines(state: EditorState, pos: number): { first: number; last: number } {
   const tree = syntaxTree(state);
   type Node = ReturnType<typeof tree.resolveInner>;
-  const lines = (node: Node) => {
+  const lines = (from: number, to: number) => {
     // A block's end may sit at the start of the next line (a fenced code's last newline).
-    const to = node.to > node.from && state.doc.lineAt(node.to).from === node.to ? node.to - 1 : node.to;
-    return { first: state.doc.lineAt(node.from).number, last: state.doc.lineAt(Math.max(node.from, to)).number };
+    const end = to > from && state.doc.lineAt(to).from === to ? to - 1 : to;
+    return { first: state.doc.lineAt(from).number, last: state.doc.lineAt(Math.max(from, end)).number };
+  };
+  // "Extract the claims:" right before a list introduces it: the two are one block.
+  const isIntro = (node: Node | null) =>
+    node?.name === "Paragraph" && state.sliceDoc(node.from, node.to).trimEnd().endsWith(":");
+  const withIntro = (node: Node) => {
+    if (LISTS.has(node.name) && isIntro(node.prevSibling)) return lines(node.prevSibling!.from, node.to);
+    const next = node.nextSibling;
+    if (isIntro(node) && next && LISTS.has(next.name)) return lines(node.from, next.to);
+    return lines(node.from, node.to);
   };
   // A position at a block's very end touches the next position too: look both ways.
   for (const side of [-1, 1] as const) {
@@ -198,8 +208,8 @@ function blockLines(state: EditorState, pos: number): { first: number; last: num
       if (!block && FOCUS_BLOCKS.has(node.name)) block = node;
       if (LISTS.has(node.name)) list = node; // keeps climbing: the outermost wins
     }
-    if (list) return lines(list);
-    if (block) return lines(block);
+    if (list) return withIntro(list);
+    if (block) return withIntro(block);
   }
   const line = state.doc.lineAt(pos).number;
   return { first: line, last: line };
