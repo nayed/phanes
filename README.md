@@ -90,7 +90,7 @@ Optional: turn it on from the **Vim** toggle in the status bar or the main menu 
 - A libadwaita-style header bar with rounded corners and the system shadow.
 - Window buttons follow GNOME's button layout (left or right, with or without minimize and maximize).
 - The window reopens with the size it had last time.
-- Outside GNOME (KDE Plasma, Xfce, Cinnamon…), the desktop's own title bar and window buttons, in your theme. `PHANES_TITLE_BAR=own` or `PHANES_TITLE_BAR=system` forces one or the other.
+- Outside GNOME (KDE Plasma, Xfce, Cinnamon…), the desktop's own title bar and window buttons, in your theme. `PHANES_TITLE_BAR=own phanes` or `PHANES_TITLE_BAR=system phanes` forces one or the other, if Phanes isn't already running.
 - Follows GNOME's **light/dark preference**, or you can force Light or Dark from the menu. The icon at the bottom right of the status bar cycles through Follow System, Light and Dark in one click.
 - Five color schemes, each in light and dark: **GitHub Default**, **Gruvbox**, **Catppuccin** (Latte and Mocha), **Everforest** and **Horizon** (Horizon Bright and Horizon). Click the color scheme's name in the status bar for a searchable list: the arrow keys preview each scheme live on the whole window, in your current light or dark mode, Enter applies it and Escape goes back.
 - Opens and saves through **GNOME's own file chooser** (the desktop portal).
@@ -159,7 +159,7 @@ The AppImage carries its own copy of WebKitGTK, which is why it's much larger th
 
 - **Open Folder or Save As does nothing, or opens a basic dialog:** Phanes asks your desktop for its file chooser through the desktop portal. GNOME has it built in; on other desktops (XFCE, for example), install `xdg-desktop-portal-gtk`. Without a portal, Phanes falls back to `zenity`, a simpler dialog.
 - **No git colors in the sidebar:** they need `git` installed (`sudo apt install git`, or `sudo pacman -S git`). On purpose, a repository whose own settings run programs during `git status` (a filter or fsmonitor hook set in its `.git/config`, `git lfs install --local`) or a partial clone gets none: opening a downloaded folder must never run its code or go on the network.
-- **To see what went wrong,** start Phanes from a terminal (`phanes`, or `./Phanes_*_amd64.AppImage`): problems are printed there. `RUST_LOG=debug phanes` prints more.
+- **To see what went wrong,** quit Phanes, then start it from a terminal (`phanes`, or `./Phanes_*_amd64.AppImage`): problems are printed there. `RUST_LOG=debug phanes` prints more. While Phanes is running, a new `phanes` only hands its files to it and prints nothing.
 
 ---
 ## For developers
