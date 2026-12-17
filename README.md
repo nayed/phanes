@@ -104,7 +104,7 @@ phanes notes.md       # open a file; its folder becomes the workspace
 phanes ~/notes        # open a folder as the workspace
 phanes .              # open the current directory
 ```
-A path that doesn't exist opens as a new, unsaved file at that path. While Phanes is running, `phanes notes.md` (or opening a file from Files) opens it in the window already there.
+A path that doesn't exist opens as a new, unsaved file at that path. While Phanes is running, `phanes notes.md` (or opening a file from Files) opens it in a tab of the window already there, and the open folder stays; `phanes ~/notes` switches to that folder, asking first about unsaved changes.
 
 ### Keyboard first
 - **Command palette** (`Shift+Ctrl+P`): type a few letters of any command and press Enter.
@@ -174,7 +174,7 @@ The AppImage carries its own copy of WebKitGTK, which is why it's much larger th
 | Markdown | [unified](https://unifiedjs.com): `remark-parse` → `remark-frontmatter` → `remark-gfm` → `remark-rehype` → `rehype-raw` → `rehype-sanitize` → `rehype-stringify`, plus Phanes' own plugins for front matter (read with `yaml`), alerts, local images and source lines |
 | Code highlighting | [Shiki](https://shiki.style), with each color scheme's own light and dark themes |
 | Icons and fonts | [Lucide](https://lucide.dev), Inter and JetBrains Mono (bundled with Fontsource) |
-| Rust side | `gtk` (the window's shadow and its light or dark variant), `dbus` (GNOME's light/dark preference from the desktop portal), `trash` (Move to Trash), `notify` (following changes made outside Phanes), `regex` (Search in Files), and Tauri's plugins for file dialogs (through GNOME's portal), opening links and the clipboard |
+| Rust side | `gtk` (the window's shadow and its light or dark variant), `dbus` (GNOME's light/dark preference from the desktop portal, and handing later launches to the running Phanes), `trash` (Move to Trash), `notify` (following changes made outside Phanes), `regex` (Search in Files), and Tauri's plugins for file dialogs (through GNOME's portal), opening links and the clipboard |
 
 How it fits together on Linux: Tauri opens a **GTK 3** window holding a single **WebKitGTK** web view, and the whole interface is the React app drawn inside it. The frontend asks Rust for anything that touches the system (files, the light/dark preference, the window) through Tauri commands.
 

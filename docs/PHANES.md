@@ -45,7 +45,7 @@ The screens:
 | Code highlighting in preview | **Shiki**, with each colorscheme's own light and dark theme (`src/markdown/plugins/highlight.ts`; GitHub Default uses `github-light-default` / `github-dark-default`) | Code colors match the app colorscheme, adjusted to 4.5:1 contrast on its code background. |
 | Fonts | **Inter** (interface and preview), **JetBrains Mono** (editor and code) | Bundle both locally with `@fontsource/*`. No Google Fonts or any other network request. |
 | Icons in the UI | **lucide-react** | 2 px stroke line icons, matching the designs (folder, file, file-text, image, chevrons, x, plus, menu, panel-left, minus, square, info). |
-| Rust side | Tauri commands for all file access; `notify` crate for the file watcher; `trash` crate for Move to Trash; `regex` for Search in Files; the system's `git` (run, not linked) for the git status | |
+| Rust side | Tauri commands for all file access; `gtk` for the window's shadow, title bar and light or dark variant; `dbus` for the portal's light/dark preference and one Phanes at a time; `notify` crate for the file watcher; `trash` crate for Move to Trash; `regex` for Search in Files; the system's `git` (run, not linked) for the git status | |
 | Packaging | `.deb`, `.rpm` and AppImage from the Tauri bundler | Arch can use the AppImage or a simple PKGBUILD later. |
 
 ---
@@ -259,10 +259,10 @@ phanes ~/notes            # open the folder as the workspace
 phanes .                  # same, for the current directory
 ```
 
-Resolve relative paths against the current working directory. A path that doesn't exist opens a new unsaved file at that path. Use Tauri's CLI plugin or `std::env::args` in Rust.
+Resolve relative paths against the directory Phanes was started from (`$OWD` in an AppImage, whose working directory is its mount). A path that doesn't exist opens a new unsaved file at that path. Use Tauri's CLI plugin or `std::env::args` in Rust.
 
 **One Phanes at a time** (`src-tauri/src/single_instance.rs`): while Phanes runs, `phanes notes.md` (or opening a file from Files) opens it in the window already there, which comes to the front, and the new process exits before showing a window.
-- Files open in tabs and the workspace stays, even for a file outside it; with no folder open, the first file's folder becomes the workspace, as at launch. A folder opens as the workspace, asking first about unsaved changes like Open Folder; Cancel keeps the workspace and opens nothing of that launch. `phanes` alone brings the window to the front.
+- Files open in tabs and the workspace stays, even for a file outside it; with no folder open, the first file's folder becomes the workspace, as at launch. If the first path is a folder, it opens as the workspace, asking first about unsaved changes like Open Folder (other folders are skipped); Cancel keeps the workspace and opens nothing of that launch. `phanes` alone brings the window to the front.
 - The first Phanes owns `io.nayed.Phanes.Instance` on the session bus; a later one sends it its paths, already resolved where it started (an AppImage's working directory is its mount, so the running Phanes couldn't), and the launcher's activation token (`XDG_ACTIVATION_TOKEN`, or `DESKTOP_STARTUP_ID` on X11), so GNOME lets the window come forward. Rust queues the paths and emits `open-requests`; the frontend takes them with `take_open_requests` once it has started, so a launch during startup isn't lost.
 - A development build (`tauri dev`) uses `io.nayed.Phanes.Dev.Instance`, apart from an installed Phanes. No session bus, or a running Phanes that doesn't answer within 20 s: the new one opens its own window.
 
