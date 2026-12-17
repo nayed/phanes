@@ -166,7 +166,7 @@ Register these once at startup with `Vim.defineEx(name, prefix, handler)`. Each 
 | `:e path` | open in a tab (or focus it) | Path relative to the current file's folder; `:e` alone reloads from disk (asks if modified) |
 | `:tabnew [path]`, `:tabe [path]` | `tab.new` (New Document) or open | |
 | `:tabn`, `:tabp` | `tab.next`, `tab.previous` | Also map `gt` / `gT` in Normal mode to these |
-| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden, and the file tree if Search in Files was open |
+| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden (leaving focus mode), and the file tree if Search in Files was open |
 | `:set wrap` / `:set nowrap` | editor line wrapping | |
 | `:set rnu` / `:set nornu`, `:set nu` / `:set nonu` | `editor.toggleRelativeNumbers` / line numbers | |
 | `:set clipboard=unnamedplus` / `:set clipboard=` | the `vimSystemClipboard` setting (`editor.toggleVimClipboard`) | |
@@ -197,7 +197,7 @@ Implementation: the app-level shortcut handler (in `src/commands/`) checks wheth
 | `Ctrl+A`, `Ctrl+X` | increment / decrement | Select all / Cut | `ggVG`, `d` |
 | `Esc` | back to Normal | — | **Never** also closes a menu or moves focus out of the editor |
 
-These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (command palette), `Ctrl+P` (Go to File), `Shift+Ctrl+F` (Search in Files).
+These stay **app shortcuts** even in Vim mode, because Vim doesn't use them: `Ctrl+S`, `Shift+Ctrl+S`, `Ctrl+Tab`, `Shift+Ctrl+Tab`, `Ctrl+PageUp/PageDown`, `Ctrl+1/2/3`, `F8`, `F9`, `Ctrl+Q`, `Ctrl+?`, `Shift+Ctrl+P` (command palette), `Ctrl+P` (Go to File), `Shift+Ctrl+F` (Search in Files).
 
 `Ctrl+S` in Insert or Replace mode also goes back to Normal mode, like `<Esc>:w`.
 
