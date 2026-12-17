@@ -21,7 +21,7 @@ export const toggleFocusMode = () => setFocusMode(!useFocusMode.getState().on);
 /** Whether the sidebar is on screen: shown, and not hidden by focus mode. */
 export const sidebarShown = () => useSettings.getState().sidebarVisible && !useFocusMode.getState().on;
 
-/** Put the sidebar on screen, leaving focus mode: for anything that needs it (F9, Search in Files, `:Ex`). */
+/** Put the sidebar on screen, leaving focus mode: for anything that needs it (F9, Search in Files, New File, `:Ex`). */
 export function revealSidebar(): void {
   setFocusMode(false);
   if (!useSettings.getState().sidebarVisible) useSettings.getState().set({ sidebarVisible: true });

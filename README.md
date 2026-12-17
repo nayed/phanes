@@ -47,7 +47,7 @@ In Orphic mythology, **Phanes** is the primordial god hatched from the cosmic eg
 - The file's path (shortened like Vim's, `~/n/p/notes.md`), cursor position and word count in the status bar.
 - Saving keeps the file's original line endings; files with Windows line endings show `CRLF` in the status bar.
 - **Relative line numbers**, as an option (main menu, or `:set rnu` in Vim mode).
-- **Focus mode** (`F8`): hides the sidebar and tabs and dims everything but the paragraph you're in.
+- **Focus mode** (`F8`): hides the sidebar and tabs and dims everything but the block you're in (a paragraph, a code block, a whole list…).
 
 ### Vim mode
 ![Vim mode enable example](./docs/images/vim-visual.png "Vim mode enable example")
