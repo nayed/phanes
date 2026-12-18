@@ -259,7 +259,7 @@ phanes ~/notes            # open the folder as the workspace
 phanes .                  # same, for the current directory
 ```
 
-Resolve relative paths against the directory Phanes was started from (`$OWD` in an AppImage, whose working directory is its mount). A path that doesn't exist opens a new unsaved file at that path. Use Tauri's CLI plugin or `std::env::args` in Rust.
+Resolve relative paths against the directory Phanes was started from (`$OWD` in an AppImage, whose working directory is its mount). Links in a path's folders are resolved, as for the workspace, so a file reached through a linked folder is the same tab as in the tree; a `file://` URI is decoded (`%20` is a space). A path that doesn't exist opens a new unsaved file at that path (`src-tauri/src/cli.rs`).
 
 **One Phanes at a time** (`src-tauri/src/single_instance.rs`): while Phanes runs, `phanes notes.md` (or opening a file from Files) opens it in the window already there, which comes to the front, and the new process exits before showing a window.
 - Files open in tabs and the workspace stays, even for a file outside it; with no folder open, the first file's folder becomes the workspace, as at launch. If the first path is a folder, it opens as the workspace, asking first about unsaved changes like Open Folder (other folders are skipped); Cancel keeps the workspace and opens nothing of that launch. `phanes` alone brings the window to the front.
