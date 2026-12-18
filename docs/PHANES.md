@@ -45,7 +45,7 @@ The screens:
 | Code highlighting in preview | **Shiki**, with each colorscheme's own light and dark theme (`src/markdown/plugins/highlight.ts`; GitHub Default uses `github-light-default` / `github-dark-default`) | Code colors match the app colorscheme, adjusted to 4.5:1 contrast on its code background. |
 | Fonts | **Inter** (interface and preview), **JetBrains Mono** (editor and code) | Bundle both locally with `@fontsource/*`. No Google Fonts or any other network request. |
 | Icons in the UI | **lucide-react** | 2 px stroke line icons, matching the designs (folder, file, file-text, image, chevrons, x, plus, menu, panel-left, minus, square, info). |
-| Rust side | Tauri commands for all file access; `gtk` for the window's shadow, title bar and light or dark variant; `dbus` for the portal's light/dark preference and one Phanes at a time; `notify` crate for the file watcher; `trash` crate for Move to Trash; `regex` for Search in Files; the system's `git` (run, not linked) for the git status | |
+| Rust side | Tauri commands for all file access; `gtk` for the window's shadow, title bar and light or dark variant, and its GIO for Move to Trash (Files' own trash); `dbus` for the portal's light/dark preference and one Phanes at a time; `notify` crate for the file watcher; `regex` for Search in Files; the system's `git` (run, not linked) for the git status | |
 | Packaging | `.deb`, `.rpm` and AppImage from the Tauri bundler | Arch can use the AppImage or a simple PKGBUILD later. |
 
 ---
@@ -117,7 +117,7 @@ Dragging the header moves the window; double-clicking it toggles maximize.
   - Duplicate.
   - Copy Path (`Shift+Ctrl+C`), the absolute path to the clipboard.
   - Open in Files, which reveals the item in the GNOME file manager.
-  - Move to Trash (`Delete`), shown in the danger color. Moves to the system trash, never a permanent delete. Closes any tab for that file (asking first if it has unsaved changes).
+  - Move to Trash (`Delete`), shown in the danger color. Moves to the system trash, as Files does, never a permanent delete: where Files can't trash either (a system folder like `/tmp`), Phanes says so and keeps the file. Closes any tab for that file (asking first if it has unsaved changes).
   - Right-clicking empty space in the tree offers New File and New Folder at the workspace root.
 - The menu is a GNOME-style popover: 12 px radius, 6 px padding, 32 px items, a separator between groups, shortcuts right-aligned in the muted color. It is keyboard-navigable (arrows, Enter, Escape).
 - Refresh the tree after any change Phanes makes, and after changes made outside it (see [Changes made outside Phanes](#changes-made-outside-phanes)).

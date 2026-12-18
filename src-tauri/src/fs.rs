@@ -256,10 +256,26 @@ pub fn duplicate_path(path: String) -> Result<String> {
     Ok(path_string(&to))
 }
 
-/// Move to the system trash (GNOME Files' Trash). Never a permanent delete.
+/// Move to the system trash with GIO, as GNOME Files does, so Files can put
+/// it back. Never a permanent delete: on a drive with no trash folder, GIO
+/// refuses instead of deleting. A link goes to the trash, not what it leads to.
 #[tauri::command]
+#[cfg(target_os = "linux")]
 pub fn trash_path(path: String) -> Result<()> {
-    trash::delete(&path).map_err(|e| format!("Cannot move {path} to the trash: {e}"))
+    use gtk::gio::prelude::FileExt;
+    gtk::gio::File::for_path(&path).trash(gtk::gio::Cancellable::NONE).map_err(|e| {
+        // GIO's messages often repeat the path ("Error trashing file …: No
+        // such file or directory"): keep only the reason after it.
+        let message = e.message();
+        let reason = message.split_once(&format!("{path}: ")).map_or(message, |(_, reason)| reason);
+        format!("Cannot move {path} to the trash: {reason}")
+    })
+}
+
+#[tauri::command]
+#[cfg(not(target_os = "linux"))]
+pub fn trash_path(path: String) -> Result<()> {
+    Err(format!("Cannot move {path} to the trash: not supported here"))
 }
 
 /// Show the item selected in the file manager.
