@@ -37,6 +37,15 @@ pub enum Instance {
     Alone,
 }
 
+/// Programs Phanes starts, like the browser for a link, mustn't inherit the
+/// launcher's token: it served this start, or was stale already, and used
+/// again it does nothing, not even "is ready". GTK 3 clears only its own
+/// copy, `DESKTOP_STARTUP_ID` (GTK 4 clears both). Only while Phanes is
+/// single-threaded: it changes the environment.
+pub fn forget_activation_token() {
+    std::env::remove_var("XDG_ACTIVATION_TOKEN");
+}
+
 /// The frontend's share of the queue: everything sent since it last asked.
 #[tauri::command]
 pub fn take_open_requests(requests: tauri::State<'_, OpenRequests>) -> Vec<Vec<crate::cli::LaunchPath>> {

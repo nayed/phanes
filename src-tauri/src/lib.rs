@@ -31,6 +31,7 @@ pub fn run() {
     if let single_instance::Instance::Forwarded = instance {
         return;
     }
+    single_instance::forget_activation_token();
     // Before the window or the frontend read their saved state: files of an
     // older Phanes move from ~/.config/io.nayed.Phanes to ~/.local/state/phanes.
     state_dir::migrate();
