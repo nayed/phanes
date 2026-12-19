@@ -143,32 +143,11 @@ mod bus {
             if let Ok(gtk_window) = window.gtk_window() {
                 use gtk::prelude::GtkWindowExt;
                 if !token.is_empty() {
-                    give_activation_token(&gtk_window, &token);
+                    gtk_window.set_startup_id(&token);
                 }
                 gtk_window.present();
             }
         });
-    }
-
-    /// Hand GTK the launcher's token, so `present` may bring the window to the
-    /// front. On Wayland GTK 3 takes it only from the display, as GtkApplication
-    /// gives it (a window's startup id does nothing there: GTK would ask for a
-    /// token of its own, which GNOME refuses to an app the user isn't using,
-    /// and shows "Phanes is ready" instead). On X11, from the window.
-    fn give_activation_token(window: &gtk::ApplicationWindow, token: &str) {
-        use gtk::glib::translate::{from_glib, ToGlibPtr};
-        use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
-        let display = window.display();
-        let wayland: gtk::glib::Type = unsafe { from_glib(gdk_wayland_sys::gdk_wayland_display_get_type()) };
-        if display.type_().is_a(wayland) {
-            let display: *mut gtk::gdk::ffi::GdkDisplay = display.to_glib_none().0;
-            let token: gtk::glib::GString = token.into();
-            unsafe {
-                gdk_wayland_sys::gdk_wayland_display_set_startup_notification_id(display.cast(), token.to_glib_none().0);
-            }
-        } else {
-            window.set_startup_id(token);
-        }
     }
 }
 

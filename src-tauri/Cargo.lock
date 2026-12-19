@@ -2672,7 +2672,6 @@ version = "1.7.0"
 dependencies = [
  "dbus",
  "env_logger",
- "gdkwayland-sys",
  "gtk",
  "notify",
  "regex",
