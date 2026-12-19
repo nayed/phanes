@@ -67,6 +67,8 @@ mod bus {
 
     /// The token the launcher (GNOME Shell, Files) gave this process, which
     /// lets the running window come to the front on Wayland (or on X11).
+    /// Launchers only give one to an app whose launcher says
+    /// `StartupNotify=true` (`src-tauri/linux/phanes.desktop`).
     fn activation_token() -> String {
         std::env::var("XDG_ACTIVATION_TOKEN")
             .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
@@ -134,6 +136,11 @@ mod bus {
         }
         // To the front. GTK only on the main thread; a window still hidden
         // (Phanes starting) comes to the front when the frontend shows it.
+        // GTK hands the token straight to the compositor. One that's no
+        // longer valid, like the one a shell inherits from its terminal, does
+        // nothing: `present` then asks for a token of its own, which GNOME
+        // answers with "Phanes is ready" (or nothing, if the window is
+        // already in front).
         let app = app.clone();
         let _ = app.clone().run_on_main_thread(move || {
             let Some(window) = app.get_webview_window("main") else { return };
