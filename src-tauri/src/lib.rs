@@ -31,7 +31,7 @@ pub fn run() {
     if let single_instance::Instance::Forwarded = instance {
         return;
     }
-    single_instance::forget_activation_token();
+    let launch_token = single_instance::take_activation_token();
     // Before the window or the frontend read their saved state: files of an
     // older Phanes move from ~/.config/io.nayed.Phanes to ~/.local/state/phanes.
     state_dir::migrate();
@@ -49,6 +49,10 @@ pub fn run() {
                 // failed to start), so there is something on screen to look at.
                 window::setup(&main);
                 window_state::restore_and_track(&main);
+                #[cfg(target_os = "linux")]
+                if let Some(token) = launch_token {
+                    single_instance::use_launch_token(&main, token);
+                }
                 let fallback = main.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(4));

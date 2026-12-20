@@ -41,13 +41,56 @@ pub enum Instance {
     Alone,
 }
 
-/// Programs Phanes starts, like the browser for a link, mustn't inherit the
-/// launcher's token: it served this start, or was stale already, and used
-/// again it does nothing, not even "is ready". GTK 3 clears only its own
-/// copy, `DESKTOP_STARTUP_ID` (GTK 4 clears both). Only while Phanes is
+/// Takes `XDG_ACTIVATION_TOKEN` out of the environment, and returns the
+/// launcher's token if GTK won't use it itself. Only while Phanes is
 /// single-threaded: it changes the environment.
-pub fn forget_activation_token() {
+///
+/// GTK 3 uses only `DESKTOP_STARTUP_ID`, and clears it (GTK 4 clears both).
+/// KDE on Wayland gives only `XDG_ACTIVATION_TOKEN`: the window uses it once
+/// shown (`use_launch_token`). Programs Phanes starts, like the browser for a
+/// link, mustn't inherit it either: used again, or stale already, it does
+/// nothing, not even "is ready".
+pub fn take_activation_token() -> Option<String> {
+    let gtk_has_one = env_token("DESKTOP_STARTUP_ID").is_some();
+    let token = env_token("XDG_ACTIVATION_TOKEN");
     std::env::remove_var("XDG_ACTIVATION_TOKEN");
+    token.filter(|_| !gtk_has_one)
+}
+
+/// The first window uses the token GTK left (`take_activation_token`) once
+/// shown. Only on Wayland, whose token it is: on X11 GTK would read an old
+/// launch time in it, and focus later windows less readily.
+#[cfg(target_os = "linux")]
+pub fn use_launch_token<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, token: String) {
+    use gtk::glib::prelude::ObjectExt;
+    use gtk::prelude::WidgetExt;
+    let Ok(gtk_window) = window.gtk_window() else { return };
+    if gtk_window.display().type_().name() == "GdkWaylandDisplay" {
+        use_token_once_shown(&gtk_window, token);
+    }
+}
+
+/// A launch's token has to reach the compositor, or the window doesn't come
+/// forward, and GNOME keeps waiting for that launch: a busy cursor over the
+/// whole desktop until it gives up, 15 s later. Not before the window maps:
+/// GTK would use it instead of the first launch's own token
+/// (`DESKTOP_STARTUP_ID`), which would then be left waiting. Right after,
+/// once GTK has used that one.
+#[cfg(target_os = "linux")]
+fn use_token_once_shown(window: &gtk::ApplicationWindow, token: String) {
+    use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
+    if token.is_empty() {
+        return;
+    }
+    let handler = std::rc::Rc::new(std::cell::Cell::new(None));
+    let this_handler = handler.clone();
+    let id = window.connect_map(move |window| {
+        window.set_startup_id(&token);
+        if let Some(id) = this_handler.take() {
+            window.disconnect(id);
+        }
+    });
+    handler.set(Some(id));
 }
 
 /// Set once the frontend has decided to quit: its window is about to close,
@@ -213,27 +256,6 @@ mod bus {
             }
             gtk_window.present();
         });
-    }
-
-    /// A launch's token still has to reach the compositor, or GNOME keeps
-    /// waiting for that launch: a busy cursor over the whole desktop until it
-    /// gives up, 15 s later. Not before the window maps: GTK would use it
-    /// instead of the first launch's own token (`DESKTOP_STARTUP_ID`), which
-    /// would then be left waiting. Right after, once GTK has used that one.
-    fn use_token_once_shown(window: &gtk::ApplicationWindow, token: String) {
-        use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
-        if token.is_empty() {
-            return;
-        }
-        let handler = std::rc::Rc::new(std::cell::Cell::new(None));
-        let this_handler = handler.clone();
-        let id = window.connect_map(move |window| {
-            window.set_startup_id(&token);
-            if let Some(id) = this_handler.take() {
-                window.disconnect(id);
-            }
-        });
-        handler.set(Some(id));
     }
 }
 
