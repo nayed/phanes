@@ -18,7 +18,9 @@
 //! name go with its window, so KDE's title bar and task bar show a generic
 //! icon. On each start Phanes therefore keeps a launcher for itself in the
 //! user's data folder (`Phanes.desktop` and its icon), unless Phanes is also
-//! installed from a package or the user wrote a launcher of their own.
+//! installed from a package or the user wrote a launcher of their own. Once
+//! a package is installed, any Phanes (packaged or AppImage) removes that
+//! launcher: in the user's folder it would hide the package's.
 
 use std::path::{Path, PathBuf};
 
@@ -62,11 +64,14 @@ pub fn isolate_system_programs() {
 fn install() -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
-    let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) else {
+    let appimage = match (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
+        (Some(appdir), Some(appimage)) => Some((PathBuf::from(appdir), PathBuf::from(appimage))),
+        _ => None,
+    };
+    update_launcher(appimage.as_ref().map(|(appdir, appimage)| (appdir.as_path(), appimage.as_path())));
+    let Some((appdir, _)) = appimage else {
         return Ok(()); // Not running as an AppImage.
     };
-    let appdir = PathBuf::from(appdir);
-    add_launcher(&appdir);
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
@@ -107,11 +112,12 @@ const ICON: &str = "icons/hicolor/scalable/apps/io.nayed.Phanes.svg";
 /// that gets rewritten.
 const LAUNCHER_MARK: &str = "X-Phanes-AppImage=true";
 
-/// Keep a launcher for this AppImage in the user's data folder. Failing is
-/// harmless (the window only keeps a generic icon), so errors are dropped.
+/// Keep a launcher for this AppImage (`appdir`, `appimage`) in the user's
+/// data folder, or remove the one an AppImage wrote once Phanes is installed
+/// from a package. Failing is harmless (the window only keeps a generic
+/// icon), so errors are dropped.
 #[cfg(target_os = "linux")]
-fn add_launcher(appdir: &Path) {
-    let Some(appimage) = std::env::var_os("APPIMAGE").map(PathBuf::from) else { return };
+fn update_launcher(appimage: Option<(&Path, &Path)>) {
     let Some(data_home) = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
@@ -119,29 +125,45 @@ fn add_launcher(appdir: &Path) {
     else {
         return;
     };
-
-    // Installed from a package as well: that launcher already does the job.
-    let mut system_dirs = outside(appdir, "XDG_DATA_DIRS");
+    let mut system_dirs = match appimage {
+        Some((appdir, _)) => outside(appdir, "XDG_DATA_DIRS"),
+        None => std::env::var("XDG_DATA_DIRS").unwrap_or_default(),
+    };
     if system_dirs.is_empty() {
         system_dirs = String::from("/usr/local/share:/usr/share");
     }
+    keep_launcher(&data_home, &system_dirs, appimage);
+}
+
+fn keep_launcher(data_home: &Path, system_dirs: &str, appimage: Option<(&Path, &Path)>) {
+    let launcher = data_home.join("applications").join(LAUNCHER);
+    let icon = data_home.join(ICON);
+    let existing = std::fs::read_to_string(&launcher).ok();
+    let ours = existing.as_ref().is_some_and(|text| text.contains(LAUNCHER_MARK));
+
+    // Installed from a package as well: that launcher does the job. An
+    // AppImage's would hide it (the user's folder comes first), with an Exec
+    // that may no longer exist.
     let installed = system_dirs
         .split(':')
         .map(Path::new)
         .any(|dir| dir != data_home && dir.join("applications").join(LAUNCHER).exists());
     if installed {
+        if ours {
+            let _ = std::fs::remove_file(&launcher);
+            let _ = std::fs::remove_file(&icon);
+        }
         return;
     }
 
-    let launcher = data_home.join("applications").join(LAUNCHER);
-    let existing = std::fs::read_to_string(&launcher).ok();
-    if existing.as_ref().is_some_and(|text| !text.contains(LAUNCHER_MARK)) {
+    let Some((appdir, appimage)) = appimage else { return };
+    if existing.is_some() && !ours {
         return; // The user's own.
     }
     let Ok(template) = std::fs::read_to_string(appdir.join("usr/share/applications").join(LAUNCHER)) else {
         return;
     };
-    let Some(entry) = launcher_entry(&template, &appimage) else { return };
+    let Some(entry) = launcher_entry(&template, appimage) else { return };
     if existing.as_deref() != Some(entry.as_str()) {
         if let Some(dir) = launcher.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -149,7 +171,6 @@ fn add_launcher(appdir: &Path) {
         let _ = std::fs::write(&launcher, entry);
     }
 
-    let icon = data_home.join(ICON);
     let Ok(bundled) = std::fs::read(appdir.join("usr/share").join(ICON)) else { return };
     if std::fs::read(&icon).ok().as_deref() != Some(bundled.as_slice()) {
         if let Some(dir) = icon.parent() {
@@ -236,6 +257,48 @@ mod tests {
              TryExec=/home/me/My Apps/Phanes $1.AppImage\nX-Phanes-AppImage=true\nIcon=io.nayed.Phanes\n"
         );
         assert!(launcher_entry("[Desktop Entry]\nName=Phanes\n", Path::new("/a")).is_none());
+    }
+
+    #[test]
+    fn a_package_launcher_replaces_the_appimage_one() {
+        let root = std::env::temp_dir().join(format!("phanes-launcher-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (home, system, appdir) = (root.join("home"), root.join("usr/share"), root.join("appdir"));
+        let launcher = home.join("applications").join(LAUNCHER);
+        let icon = home.join(ICON);
+        let write = |path: &Path, text: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(&appdir.join("usr/share/applications").join(LAUNCHER), "[Desktop Entry]\nName=Phanes\nExec=phanes %F\n");
+        write(&appdir.join("usr/share").join(ICON), "<svg/>");
+        let appimage = Some((appdir.as_path(), Path::new("/apps/Phanes.AppImage")));
+        let system_dirs = system.to_str().unwrap();
+
+        // An AppImage alone keeps a launcher for itself.
+        keep_launcher(&home, system_dirs, appimage);
+        assert!(std::fs::read_to_string(&launcher).unwrap().contains(LAUNCHER_MARK));
+        assert!(icon.exists());
+
+        // Without a package, a Phanes that isn't an AppImage leaves it.
+        keep_launcher(&home, system_dirs, None);
+        assert!(launcher.exists());
+
+        // Once a package is installed, any Phanes removes it, and the AppImage
+        // doesn't write it again.
+        write(&system.join("applications").join(LAUNCHER), "[Desktop Entry]\nName=Phanes\n");
+        keep_launcher(&home, system_dirs, None);
+        assert!(!launcher.exists() && !icon.exists());
+        keep_launcher(&home, system_dirs, appimage);
+        assert!(!launcher.exists());
+
+        // A launcher the user wrote stays.
+        write(&launcher, "[Desktop Entry]\nName=My Phanes\n");
+        keep_launcher(&home, system_dirs, None);
+        keep_launcher(&home, system_dirs, appimage);
+        assert_eq!(std::fs::read_to_string(&launcher).unwrap(), "[Desktop Entry]\nName=My Phanes\n");
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
