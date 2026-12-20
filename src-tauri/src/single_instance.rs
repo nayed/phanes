@@ -143,27 +143,48 @@ mod bus {
             app.state::<OpenRequests>().0.lock().unwrap().push(paths);
             let _ = app.emit(EVENT, ());
         }
-        // To the front. GTK only on the main thread; a window still hidden
-        // (Phanes starting) comes to the front when the frontend shows it.
-        // GTK hands the token straight to the compositor. One that's no
-        // longer valid, like the one a shell inherits from its terminal, does
-        // nothing: `present` then asks for a token of its own, which GNOME
-        // answers with "Phanes is ready" (or nothing, if the window is
-        // already in front).
+        // To the front. GTK only on the main thread. GTK hands the token
+        // straight to the compositor. One that's no longer valid, like the
+        // one a shell inherits from its terminal, does nothing: `present` then
+        // asks for a token of its own, which GNOME answers with "Phanes is
+        // ready" (or nothing, if the window is already in front).
         let app = app.clone();
         let _ = app.clone().run_on_main_thread(move || {
             let Some(window) = app.get_webview_window("main") else { return };
-            if !window.is_visible().unwrap_or(false) {
+            let Ok(gtk_window) = window.gtk_window() else { return };
+            use gtk::prelude::{GtkWindowExt, WidgetExt};
+            if !gtk_window.is_visible() {
+                // Phanes is starting: the window comes to the front when the
+                // frontend shows it.
+                use_token_once_shown(&gtk_window, token);
                 return;
             }
-            if let Ok(gtk_window) = window.gtk_window() {
-                use gtk::prelude::GtkWindowExt;
-                if !token.is_empty() {
-                    gtk_window.set_startup_id(&token);
-                }
-                gtk_window.present();
+            if !token.is_empty() {
+                gtk_window.set_startup_id(&token);
+            }
+            gtk_window.present();
+        });
+    }
+
+    /// A launch's token still has to reach the compositor, or GNOME keeps
+    /// waiting for that launch: a busy cursor over the whole desktop until it
+    /// gives up, 15 s later. Not before the window maps: GTK would use it
+    /// instead of the first launch's own token (`DESKTOP_STARTUP_ID`), which
+    /// would then be left waiting. Right after, once GTK has used that one.
+    fn use_token_once_shown(window: &gtk::ApplicationWindow, token: String) {
+        use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
+        if token.is_empty() {
+            return;
+        }
+        let handler = std::rc::Rc::new(std::cell::Cell::new(None));
+        let this_handler = handler.clone();
+        let id = window.connect_map(move |window| {
+            window.set_startup_id(&token);
+            if let Some(id) = this_handler.take() {
+                window.disconnect(id);
             }
         });
+        handler.set(Some(id));
     }
 }
 
