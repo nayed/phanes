@@ -143,11 +143,16 @@ fn keep_launcher(data_home: &Path, system_dirs: &str, appimage: Option<(&Path, &
 
     // Installed from a package as well: that launcher does the job. An
     // AppImage's would hide it (the user's folder comes first), with an Exec
-    // that may no longer exist.
+    // that may no longer exist. The list may name the user's own folder too,
+    // spelled differently (through a link, like /home to /var/home): its
+    // launcher isn't a package's.
+    let own = std::fs::canonicalize(&launcher).ok();
     let installed = system_dirs
         .split(':')
         .map(Path::new)
-        .any(|dir| dir != data_home && dir.join("applications").join(LAUNCHER).exists());
+        .filter(|dir| dir.is_absolute()) // As the XDG spec says: others are ignored.
+        .map(|dir| dir.join("applications").join(LAUNCHER))
+        .any(|other| other.exists() && std::fs::canonicalize(&other).ok() != own);
     if installed {
         if ours {
             let _ = std::fs::remove_file(&launcher);
@@ -260,6 +265,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_package_launcher_replaces_the_appimage_one() {
         let root = std::env::temp_dir().join(format!("phanes-launcher-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -297,6 +303,19 @@ mod tests {
         keep_launcher(&home, system_dirs, None);
         keep_launcher(&home, system_dirs, appimage);
         assert_eq!(std::fs::read_to_string(&launcher).unwrap(), "[Desktop Entry]\nName=My Phanes\n");
+
+        // The list names the user's own folder through a link: still no
+        // package, so the AppImage's launcher stays, start after start.
+        std::fs::remove_file(&launcher).unwrap();
+        let linked = root.join("linked-home");
+        std::os::unix::fs::symlink(&home, &linked).unwrap();
+        let only_home = linked.to_str().unwrap();
+        for _ in 0..2 {
+            keep_launcher(&home, only_home, appimage);
+            assert!(std::fs::read_to_string(&launcher).unwrap().contains(LAUNCHER_MARK));
+            keep_launcher(&home, only_home, None);
+            assert!(launcher.exists() && icon.exists());
+        }
 
         std::fs::remove_dir_all(&root).unwrap();
     }
