@@ -41,33 +41,38 @@ pub enum Instance {
     Alone,
 }
 
-/// Takes `XDG_ACTIVATION_TOKEN` out of the environment, and returns the
-/// launcher's token if GTK won't use it itself. Only while Phanes is
-/// single-threaded: it changes the environment.
+/// Takes `XDG_ACTIVATION_TOKEN` out of the environment, and returns it if
+/// GTK won't use it itself. Only while Phanes is single-threaded: it changes
+/// the environment.
 ///
 /// GTK 3 uses only `DESKTOP_STARTUP_ID`, and clears it (GTK 4 clears both).
-/// KDE on Wayland gives only `XDG_ACTIVATION_TOKEN`: the window uses it once
-/// shown (`use_launch_token`). Programs Phanes starts, like the browser for a
-/// link, mustn't inherit it either: used again, or stale already, it does
-/// nothing, not even "is ready".
+/// KDE on Wayland gives only `XDG_ACTIVATION_TOKEN`, and when the two differ
+/// either may be the stale one (`launcher_tokens`): the window then uses it
+/// once shown (`use_launch_token`). Programs Phanes starts, like the browser
+/// for a link, mustn't inherit it either: used again, or stale already, it
+/// does nothing, not even "is ready".
 pub fn take_activation_token() -> Option<String> {
-    let gtk_has_one = env_token("DESKTOP_STARTUP_ID").is_some();
+    let gtk_uses = env_token("DESKTOP_STARTUP_ID");
     let token = env_token("XDG_ACTIVATION_TOKEN");
     std::env::remove_var("XDG_ACTIVATION_TOKEN");
-    token.filter(|_| !gtk_has_one)
+    token.filter(|token| gtk_uses.as_ref() != Some(token))
 }
 
 /// The first window uses the token GTK left (`take_activation_token`) once
-/// shown. Only on Wayland, whose token it is: on X11 GTK would read an old
-/// launch time in it, and focus later windows less readily.
+/// shown. Only on Wayland, whose token it is (`tokens_to_try`).
 #[cfg(target_os = "linux")]
 pub fn use_launch_token<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, token: String) {
+    let Ok(gtk_window) = window.gtk_window() else { return };
+    if is_wayland(&gtk_window) {
+        use_tokens_once_shown(&gtk_window, vec![token]);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn is_wayland(window: &gtk::ApplicationWindow) -> bool {
     use gtk::glib::prelude::ObjectExt;
     use gtk::prelude::WidgetExt;
-    let Ok(gtk_window) = window.gtk_window() else { return };
-    if gtk_window.display().type_().name() == "GdkWaylandDisplay" {
-        use_token_once_shown(&gtk_window, token);
-    }
+    window.display().type_().name() == "GdkWaylandDisplay"
 }
 
 /// A launch's token has to reach the compositor, or the window doesn't come
@@ -77,15 +82,17 @@ pub fn use_launch_token<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, tok
 /// (`DESKTOP_STARTUP_ID`), which would then be left waiting. Right after,
 /// once GTK has used that one.
 #[cfg(target_os = "linux")]
-fn use_token_once_shown(window: &gtk::ApplicationWindow, token: String) {
+fn use_tokens_once_shown(window: &gtk::ApplicationWindow, tokens: Vec<String>) {
     use gtk::prelude::{GtkWindowExt, ObjectExt, WidgetExt};
-    if token.is_empty() {
+    if tokens.is_empty() {
         return;
     }
     let handler = std::rc::Rc::new(std::cell::Cell::new(None));
     let this_handler = handler.clone();
     let id = window.connect_map(move |window| {
-        window.set_startup_id(&token);
+        for token in &tokens {
+            window.set_startup_id(token);
+        }
         if let Some(id) = this_handler.take() {
             window.disconnect(id);
         }
@@ -103,17 +110,40 @@ pub fn set_quitting(quitting: bool) {
     QUITTING.store(quitting, Ordering::SeqCst);
 }
 
+/// A token from the environment. A line break would split it in two on its
+/// way to the running Phanes (`launcher_tokens`); no real token has one.
 fn env_token(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|token| !token.is_empty())
+    std::env::var(name).ok().filter(|token| !token.is_empty() && !token.contains('\n'))
 }
 
-/// The launcher's token, from `DESKTOP_STARTUP_ID` and `XDG_ACTIVATION_TOKEN`.
-/// GLib's launchers set both to the same token, X11 ones only the first, KDE
-/// on Wayland only the second. An `XDG_ACTIVATION_TOKEN` beside a different
-/// `DESKTOP_STARTUP_ID` was inherited and is stale: GTK 3 programs, like a
-/// terminal, clear only `DESKTOP_STARTUP_ID` for the programs they start.
-fn launcher_token(desktop_startup_id: Option<String>, xdg_activation_token: Option<String>) -> Option<String> {
-    desktop_startup_id.or(xdg_activation_token)
+/// The launcher's token, as sent to the running Phanes, from
+/// `DESKTOP_STARTUP_ID` and `XDG_ACTIVATION_TOKEN`. GLib's launchers set both
+/// to the same token, X11 ones only the first, KDE's on Wayland only the
+/// second. When both are set and differ, one was inherited and is stale, and
+/// which can't be told: a GTK 3 terminal clears only `DESKTOP_STARTUP_ID` for
+/// the programs it starts, a program that uses `XDG_ACTIVATION_TOKEN` itself
+/// may clear only that one. Then both go, `DESKTOP_STARTUP_ID` first, on two
+/// lines (one token alone is what Phanes always sent).
+fn launcher_tokens(desktop_startup_id: Option<String>, xdg_activation_token: Option<String>) -> String {
+    match (desktop_startup_id, xdg_activation_token) {
+        (Some(id), Some(token)) if id != token => format!("{id}\n{token}"),
+        (id, token) => id.or(token).unwrap_or_default(),
+    }
+}
+
+/// The tokens a later launch sent (`launcher_tokens`), in the order to try
+/// them. A stale one does no harm: GNOME ignores a token it doesn't know, and
+/// KWin, which marks the window as wanting attention, clears the mark once a
+/// valid one activates it. On X11 only the startup id: GTK would read an old
+/// launch time in a stale token and set it on the window, which would then
+/// come forward less readily.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn tokens_to_try(sent: &str, wayland: bool) -> Vec<String> {
+    let mut tokens: Vec<String> = sent.lines().filter(|token| !token.is_empty()).map(String::from).collect();
+    if !wayland {
+        tokens.truncate(1);
+    }
+    tokens
 }
 
 /// The frontend's share of the queue: everything sent since it last asked.
@@ -150,8 +180,8 @@ mod bus {
     /// lets the running window come to the front on Wayland (or on X11).
     /// GNOME's launchers only give one to an app whose launcher says
     /// `StartupNotify=true` (`src-tauri/linux/phanes.desktop`).
-    fn activation_token() -> String {
-        launcher_token(env_token("DESKTOP_STARTUP_ID"), env_token("XDG_ACTIVATION_TOKEN")).unwrap_or_default()
+    fn activation_tokens() -> String {
+        launcher_tokens(env_token("DESKTOP_STARTUP_ID"), env_token("XDG_ACTIVATION_TOKEN"))
     }
 
     pub fn claim(args: &LaunchArgs) -> Instance {
@@ -194,7 +224,7 @@ mod bus {
         let json = serde_json::to_string(paths).unwrap_or_else(|_| "[]".into());
         // Long enough for a Phanes that is itself still starting.
         let proxy = conn.with_proxy(NAME, PATH, Duration::from_secs(20));
-        proxy.method_call(INTERFACE, METHOD, (json, activation_token()))
+        proxy.method_call(INTERFACE, METHOD, (json, activation_tokens()))
     }
 
     /// Answer later launches, on a thread of its own, for as long as Phanes runs.
@@ -208,8 +238,8 @@ mod bus {
                             Ok(_) if QUITTING.load(Ordering::SeqCst) => {
                                 msg.error(&QUITTING_ERROR.into(), c"Phanes is quitting")
                             }
-                            Ok((json, token)) => {
-                                received(&app, &json, token);
+                            Ok((json, tokens)) => {
+                                received(&app, &json, tokens);
                                 msg.method_return()
                             }
                             Err(err) => msg.error(&"org.freedesktop.DBus.Error.InvalidArgs".into(), &std::ffi::CString::new(err.to_string()).unwrap_or_default()),
@@ -229,30 +259,31 @@ mod bus {
         });
     }
 
-    fn received<R: Runtime>(app: &AppHandle<R>, json: &str, token: String) {
+    fn received<R: Runtime>(app: &AppHandle<R>, json: &str, tokens: String) {
         let paths: Vec<LaunchPath> = serde_json::from_str(json).unwrap_or_default();
         if !paths.is_empty() {
             app.state::<OpenRequests>().0.lock().unwrap().push(paths);
             let _ = app.emit(EVENT, ());
         }
-        // To the front. GTK only on the main thread. GTK hands the token
-        // straight to the compositor. One that's no longer valid, like the
-        // one a shell inherits from its terminal, does nothing: `present` then
-        // asks for a token of its own, which GNOME answers with "Phanes is
-        // ready" (or nothing, if the window is already in front).
+        // To the front. GTK only on the main thread. GTK hands each token
+        // straight to the compositor. If none is valid, like the one a shell
+        // inherits from its terminal, `present` then asks for a token of its
+        // own, which GNOME answers with "Phanes is ready" (or nothing, if the
+        // window is already in front).
         let app = app.clone();
         let _ = app.clone().run_on_main_thread(move || {
             let Some(window) = app.get_webview_window("main") else { return };
             let Ok(gtk_window) = window.gtk_window() else { return };
             use gtk::prelude::{GtkWindowExt, WidgetExt};
+            let tokens = tokens_to_try(&tokens, is_wayland(&gtk_window));
             if !gtk_window.is_visible() {
                 // Phanes is starting: the window comes to the front when the
                 // frontend shows it.
-                use_token_once_shown(&gtk_window, token);
+                use_tokens_once_shown(&gtk_window, tokens);
                 return;
             }
-            if !token.is_empty() {
-                gtk_window.set_startup_id(&token);
+            for token in &tokens {
+                gtk_window.set_startup_id(token);
             }
             gtk_window.present();
         });
@@ -267,14 +298,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fresh_startup_id_beats_a_stale_activation_token() {
+    fn both_tokens_go_when_they_differ() {
         let token = |s: &str| Some(s.to_string());
         // GLib: the same token in both.
-        assert_eq!(launcher_token(token("fresh"), token("fresh")), token("fresh"));
-        // An X11 launcher, started from a shell that kept a stale token.
-        assert_eq!(launcher_token(token("fresh"), token("stale")), token("fresh"));
+        assert_eq!(launcher_tokens(token("fresh"), token("fresh")), "fresh");
+        // One of them stale: an X11 launcher started from a shell that kept an
+        // activation token, or KIO started from one that kept a startup id.
+        assert_eq!(launcher_tokens(token("id"), token("token")), "id\ntoken");
         // KDE on Wayland.
-        assert_eq!(launcher_token(None, token("kde")), token("kde"));
-        assert_eq!(launcher_token(None, None), None);
+        assert_eq!(launcher_tokens(None, token("kde")), "kde");
+        assert_eq!(launcher_tokens(None, None), "");
+    }
+
+    #[test]
+    fn x11_tries_only_the_startup_id() {
+        assert_eq!(tokens_to_try("id\ntoken", true), ["id", "token"]);
+        assert_eq!(tokens_to_try("id\ntoken", false), ["id"]);
+        assert_eq!(tokens_to_try("one", false), ["one"]);
+        assert!(tokens_to_try("", true).is_empty());
     }
 }
