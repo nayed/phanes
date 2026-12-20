@@ -60,6 +60,19 @@ pub fn set_quitting(quitting: bool) {
     QUITTING.store(quitting, Ordering::SeqCst);
 }
 
+fn env_token(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|token| !token.is_empty())
+}
+
+/// The launcher's token, from `DESKTOP_STARTUP_ID` and `XDG_ACTIVATION_TOKEN`.
+/// GLib's launchers set both to the same token, X11 ones only the first, KDE
+/// on Wayland only the second. An `XDG_ACTIVATION_TOKEN` beside a different
+/// `DESKTOP_STARTUP_ID` was inherited and is stale: GTK 3 programs, like a
+/// terminal, clear only `DESKTOP_STARTUP_ID` for the programs they start.
+fn launcher_token(desktop_startup_id: Option<String>, xdg_activation_token: Option<String>) -> Option<String> {
+    desktop_startup_id.or(xdg_activation_token)
+}
+
 /// The frontend's share of the queue: everything sent since it last asked.
 #[tauri::command]
 pub fn take_open_requests(requests: tauri::State<'_, OpenRequests>) -> Vec<Vec<crate::cli::LaunchPath>> {
@@ -92,12 +105,10 @@ mod bus {
 
     /// The token the launcher (GNOME Shell, Files) gave this process, which
     /// lets the running window come to the front on Wayland (or on X11).
-    /// Launchers only give one to an app whose launcher says
+    /// GNOME's launchers only give one to an app whose launcher says
     /// `StartupNotify=true` (`src-tauri/linux/phanes.desktop`).
     fn activation_token() -> String {
-        std::env::var("XDG_ACTIVATION_TOKEN")
-            .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
-            .unwrap_or_default()
+        launcher_token(env_token("DESKTOP_STARTUP_ID"), env_token("XDG_ACTIVATION_TOKEN")).unwrap_or_default()
     }
 
     pub fn claim(args: &LaunchArgs) -> Instance {
@@ -228,3 +239,20 @@ mod bus {
 
 #[cfg(target_os = "linux")]
 pub use bus::{claim, serve};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fresh_startup_id_beats_a_stale_activation_token() {
+        let token = |s: &str| Some(s.to_string());
+        // GLib: the same token in both.
+        assert_eq!(launcher_token(token("fresh"), token("fresh")), token("fresh"));
+        // An X11 launcher, started from a shell that kept a stale token.
+        assert_eq!(launcher_token(token("fresh"), token("stale")), token("fresh"));
+        // KDE on Wayland.
+        assert_eq!(launcher_token(None, token("kde")), token("kde"));
+        assert_eq!(launcher_token(None, None), None);
+    }
+}
