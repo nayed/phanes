@@ -8,4 +8,5 @@ Type=Application
 Categories=Utility;TextEditor;
 MimeType=text/markdown;text/x-markdown;
 StartupNotify=true
+SingleMainWindow=true
 StartupWMClass=Phanes

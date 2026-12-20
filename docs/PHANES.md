@@ -269,7 +269,7 @@ Resolve relative paths against the directory Phanes was started from (`$OWD` in 
 ### Desktop integration
 
 - Install the icons as `share/icons/hicolor/scalable/apps/io.nayed.Phanes.svg` and `share/icons/hicolor/symbolic/apps/io.nayed.Phanes-symbolic.svg`, and generate Tauri's PNG set from `icons/phanes-1024.png` with `npx tauri icon`.
-- Ship a desktop entry so Phanes appears in the GNOME app grid and can open markdown files from the Files app:
+- Ship a desktop entry so Phanes appears in the GNOME app grid and can open markdown files from the Files app. `StartupNotify=true` makes launchers pass an activation token (see "One Phanes at a time"). `SingleMainWindow=true` tells GNOME Shell that Phanes has one window, so the dash offers no New Window, which would only bring that window forward:
 
 ```ini
 [Desktop Entry]
@@ -281,6 +281,8 @@ Terminal=false
 Type=Application
 Categories=Utility;TextEditor;
 MimeType=text/markdown;text/x-markdown;
+StartupNotify=true
+SingleMainWindow=true
 StartupWMClass=Phanes
 ```
 
