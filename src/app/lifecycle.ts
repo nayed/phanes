@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { setQuitting } from "../lib/launch";
 import { flushSettings } from "../state/settings";
 
 /** Hooks that may veto quitting (e.g. unsaved tabs). Return false to cancel. */
@@ -20,8 +21,14 @@ export async function quit(): Promise<void> {
     for (const guard of guards) {
       if (!(await guard())) return;
     }
-    await flushSettings();
-    await getCurrentWindow().destroy();
+    await setQuitting(true);
+    try {
+      await flushSettings();
+      await getCurrentWindow().destroy();
+    } catch (err) {
+      await setQuitting(false);
+      throw err;
+    }
   } finally {
     quitting = false;
   }

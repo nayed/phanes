@@ -70,6 +70,7 @@ pub fn run() {
             app_state::save_app_state,
             cli::launch_paths,
             single_instance::take_open_requests,
+            single_instance::set_quitting,
             system_theme::system_color_scheme,
             gtk_theme::set_gtk_dark,
             window::title_bar_style,

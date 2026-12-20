@@ -19,3 +19,10 @@ export const takeOpenRequests = () => invoke<LaunchPath[][]>("take_open_requests
 
 /** Called when later launches have sent paths; take them with `takeOpenRequests`. */
 export const onOpenRequests = (fn: () => void) => listen("open-requests", () => fn());
+
+/**
+ * Phanes is quitting (or, if closing failed, no longer is): later launches
+ * then wait for it to exit and open their own window, instead of handing
+ * their files to this one, about to close.
+ */
+export const setQuitting = (quitting: boolean) => invoke("set_quitting", { quitting }).catch(() => {});

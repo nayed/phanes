@@ -110,6 +110,7 @@ export function installMockFs(add: (handlers: Handlers) => void): void {
     // Outside changes come from __mockOutsideChange instead.
     watch_dirs: () => null,
     take_open_requests: () => mockOpenRequests.splice(0),
+    set_quitting: () => null,
     // The same search as Rust's search_workspace, simplified (character counts, not UTF-16).
     search_workspace: ({ root, query, unsaved, only }) => {
       const q = String(query);

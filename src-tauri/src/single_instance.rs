@@ -11,9 +11,13 @@
 //! (`open-requests`), which takes them with `take_open_requests`: a request
 //! that comes while the frontend is still starting waits in the queue.
 //!
+//! A Phanes that is quitting turns launches away: the later one waits for it
+//! to exit, which frees the name, and takes its place.
+//!
 //! No session bus, or a bus that misbehaves: every Phanes runs on its own,
 //! as before.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 #[cfg(target_os = "linux")]
@@ -46,6 +50,16 @@ pub fn forget_activation_token() {
     std::env::remove_var("XDG_ACTIVATION_TOKEN");
 }
 
+/// Set once the frontend has decided to quit: its window is about to close,
+/// so paths handed to it now would be lost.
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// The frontend is quitting (or, if closing failed, no longer is).
+#[tauri::command]
+pub fn set_quitting(quitting: bool) {
+    QUITTING.store(quitting, Ordering::SeqCst);
+}
+
 /// The frontend's share of the queue: everything sent since it last asked.
 #[tauri::command]
 pub fn take_open_requests(requests: tauri::State<'_, OpenRequests>) -> Vec<Vec<crate::cli::LaunchPath>> {
@@ -64,7 +78,7 @@ mod bus {
     use dbus::channel::MatchingReceiver;
     use dbus::message::MatchRule;
     use dbus::Message;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use tauri::{AppHandle, Emitter, Manager, Runtime};
 
     /// A development build (`tauri dev`) has a name of its own, so it never
@@ -73,6 +87,8 @@ mod bus {
     const PATH: &str = "/io/nayed/Phanes/Instance";
     const INTERFACE: &str = "io.nayed.Phanes.Instance";
     const METHOD: &str = "Open";
+    /// The answer of a Phanes that is quitting.
+    const QUITTING_ERROR: &str = "io.nayed.Phanes.Error.Quitting";
 
     /// The token the launcher (GNOME Shell, Files) gave this process, which
     /// lets the running window come to the front on Wayland (or on X11).
@@ -86,19 +102,38 @@ mod bus {
 
     pub fn claim(args: &LaunchArgs) -> Instance {
         let Ok(conn) = Connection::new_session() else { return Instance::Alone };
-        // Not queued: if another Phanes has the name, this one is second.
-        match conn.request_name(NAME, false, false, true) {
-            Ok(dbus::blocking::stdintf::org_freedesktop_dbus::RequestNameReply::PrimaryOwner) => Instance::First(conn),
-            Ok(_) => match forward(&conn, &args.0) {
-                Ok(()) => Instance::Forwarded,
-                Err(err) => {
-                    // The other Phanes is stuck or quitting: better a second window than none.
-                    eprintln!("Phanes: cannot reach the running Phanes, opening a new window: {err}");
-                    Instance::Alone
+        // A Phanes that is quitting is gone within moments.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            // Not queued: if another Phanes has the name, this one is second.
+            match conn.request_name(NAME, false, false, true) {
+                Ok(dbus::blocking::stdintf::org_freedesktop_dbus::RequestNameReply::PrimaryOwner) => {
+                    return Instance::First(conn)
                 }
-            },
-            Err(_) => Instance::Alone,
+                Ok(_) => match forward(&conn, &args.0) {
+                    Ok(()) => return Instance::Forwarded,
+                    Err(err) if leaving(&err) && Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    Err(err) => {
+                        // The other Phanes is stuck or quitting: better a second window than none.
+                        eprintln!("Phanes: cannot reach the running Phanes, opening a new window: {err}");
+                        return Instance::Alone;
+                    }
+                },
+                Err(_) => return Instance::Alone,
+            }
         }
+    }
+
+    /// The running Phanes is quitting, or is already gone: the name is free,
+    /// or soon will be. (A Phanes that doesn't answer at all times out after
+    /// the deadline.)
+    fn leaving(err: &dbus::Error) -> bool {
+        matches!(
+            err.name(),
+            Some(QUITTING_ERROR | "org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner")
+        )
     }
 
     fn forward(conn: &Connection, paths: &[LaunchPath]) -> Result<(), dbus::Error> {
@@ -116,6 +151,9 @@ mod bus {
                 Box::new(move |msg: Message, conn: &Connection| {
                     let reply = if msg.interface().as_deref() == Some(INTERFACE) && msg.member().as_deref() == Some(METHOD) {
                         match msg.read2::<String, String>() {
+                            Ok(_) if QUITTING.load(Ordering::SeqCst) => {
+                                msg.error(&QUITTING_ERROR.into(), c"Phanes is quitting")
+                            }
                             Ok((json, token)) => {
                                 received(&app, &json, token);
                                 msg.method_return()
