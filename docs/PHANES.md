@@ -46,7 +46,7 @@ The screens:
 | Fonts | **Inter** (interface and preview), **JetBrains Mono** (editor and code) | Bundle both locally with `@fontsource/*`. No Google Fonts or any other network request. |
 | Icons in the UI | **lucide-react** | 2 px stroke line icons, matching the designs (folder, file, file-text, image, chevrons, x, plus, menu, panel-left, minus, square, info). |
 | Rust side | Tauri commands for all file access; `gtk` for the window's shadow, title bar and light or dark variant, and its GIO for Move to Trash (Files' own trash); `dbus` for the portal's light/dark preference and one Phanes at a time; `notify` crate for the file watcher; `regex` for Search in Files; the system's `git` (run, not linked) for the git status | |
-| Packaging | `.deb`, `.rpm` and AppImage from the Tauri bundler | Arch can use the AppImage or a simple PKGBUILD later. |
+| Packaging | `.deb`, `.rpm` and AppImage from the Tauri bundler | Arch can use the AppImage. |
 
 ---
 
