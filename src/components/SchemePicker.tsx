@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { COLORSCHEMES, previewScheme, SCHEMES_BY_NAME, useAppliedMode } from "../app/theme";
 import { suspendShortcuts } from "../commands/keybindings";
 import { runCommand } from "../commands/registry";
+import { withoutAccents } from "../lib/fuzzy";
 import { useSettings, type SchemeId } from "../state/settings";
 
 interface Props {
@@ -34,8 +35,9 @@ export function SchemePicker({ anchor, toggle, onClose }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return SCHEMES_BY_NAME.filter((id) => COLORSCHEMES[id].name.toLowerCase().includes(q));
+    const plain = (s: string) => withoutAccents(s).toLowerCase();
+    const q = plain(query.trim());
+    return SCHEMES_BY_NAME.filter((id) => plain(COLORSCHEMES[id].name).includes(q));
   }, [query]);
   const highlighted: SchemeId | undefined = matches[active];
 

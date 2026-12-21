@@ -17,6 +17,7 @@ export const COLORSCHEMES: Record<SchemeId, { name: string; command: CommandId }
   catppuccin: { name: "Catppuccin", command: "scheme.catppuccin" },
   everforest: { name: "Everforest", command: "scheme.everforest" },
   horizon: { name: "Horizon", command: "scheme.horizon" },
+  "rose-pine": { name: "Rosé Pine", command: "scheme.rosePine" },
 };
 
 /** Colorschemes in the order lists show them: alphabetical by name. */

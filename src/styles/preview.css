@@ -328,6 +328,12 @@
 :root[data-scheme="horizon"][data-mode="dark"] .markdown-body .shiki span {
   color: var(--shiki-horizon-dark);
 }
+:root[data-scheme="rose-pine"][data-mode="light"] .markdown-body .shiki span {
+  color: var(--shiki-rose-pine-light);
+}
+:root[data-scheme="rose-pine"][data-mode="dark"] .markdown-body .shiki span {
+  color: var(--shiki-rose-pine-dark);
+}
 
 /* GitHub alerts */
 .markdown-body .markdown-alert {

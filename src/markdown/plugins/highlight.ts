@@ -26,6 +26,8 @@ const THEMES = {
   "everforest-dark": "everforest-dark",
   "horizon-light": "horizon-bright",
   "horizon-dark": "horizon",
+  "rose-pine-light": "rose-pine-dawn",
+  "rose-pine-dark": "rose-pine-moon",
 } as const;
 
 type ThemeKey = keyof typeof THEMES;
@@ -42,6 +44,8 @@ const THEME_MODULES: Record<ThemeKey, () => Promise<{ default: unknown }>> = {
   "everforest-dark": () => import("shiki/themes/everforest-dark.mjs"),
   "horizon-light": () => import("shiki/themes/horizon-bright.mjs"),
   "horizon-dark": () => import("shiki/themes/horizon.mjs"),
+  "rose-pine-light": () => import("shiki/themes/rose-pine-dawn.mjs"),
+  "rose-pine-dark": () => import("shiki/themes/rose-pine-moon.mjs"),
 };
 
 /**
@@ -59,6 +63,8 @@ const CODE_BACKGROUNDS: Record<ThemeKey, string> = {
   "everforest-dark": "#232a2e",
   "horizon-light": "#fadad1",
   "horizon-dark": "#232530",
+  "rose-pine-light": "#f2e9e1",
+  "rose-pine-dark": "#2a273f",
 };
 
 async function loadTheme(key: ThemeKey): Promise<ThemeRegistrationRaw> {

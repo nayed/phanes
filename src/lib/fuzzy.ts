@@ -28,16 +28,23 @@ function startsWord(target: string, i: number): boolean {
  * lowercase is longer keeps the first character of it (`"İ"` lowercases to
  * "i" plus a dot: "i"); a final sigma `ς` folds to `σ` (`Σ` lowercases to `σ`,
  * so a Greek word typed with its final `ς` still finds it). Whole characters:
- * an emoji (two UTF-16 units) stays whole.
+ * an emoji (two UTF-16 units) stays whole. A Latin letter loses its accent, so
+ * "rose" finds "Rosé Pine".
  */
 function lowerKeepingLength(s: string): string {
   let out = "";
   for (const ch of s) {
     const lower = String.fromCodePoint(ch.toLowerCase().codePointAt(0)!);
     const kept = lower.length === ch.length ? lower : ch;
-    out += kept === "ς" ? "σ" : kept;
+    const plain = kept === "ς" ? "σ" : withoutAccents(kept);
+    out += plain.length === ch.length ? plain : kept;
   }
   return out;
+}
+
+/** Latin letters without their accents: "Rosé" is "Rose". */
+export function withoutAccents(s: string): string {
+  return s.normalize("NFD").replace(/(\p{Script=Latin})\p{M}+/gu, "$1").normalize("NFC");
 }
 
 /** Match from one starting position, taking each next letter as early as possible. */

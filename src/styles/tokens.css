@@ -3,7 +3,7 @@
  * variables. A colorscheme is one `[data-scheme]` value with a light and a
  * dark block; adding Tokyo Night, Nord… means adding two more blocks.
  *
- * <html data-scheme="github-default|gruvbox|catppuccin|everforest|horizon" data-mode="light|dark">
+ * <html data-scheme="github-default|gruvbox|catppuccin|everforest|horizon|rose-pine" data-mode="light|dark">
  *
  * The blocks match any element, not only <html>: an element with its own
  * data-scheme and data-mode gets that palette (the colorscheme picker's
@@ -594,4 +594,118 @@
   --shadow-popover: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.5);
   --scrim: rgba(22, 22, 28, 0.6);
   --scrollbar: rgba(213, 216, 218, 0.28);
+}
+
+/* ---------- Rosé Pine — Light ----------
+ * Rosé Pine Dawn. Its accents are soft; the ones used for text are darkened
+ * (toward black, keeping their hue) until they reach 4.5:1.
+ */
+[data-scheme="rose-pine"][data-mode="light"] {
+  color-scheme: light;
+
+  --desk: #dfdad9;
+  --window: #faf4ed;
+  --surface: #f2e9e1;
+  --button: #dfdad9;
+  --fg: #575279;
+  --muted: #605c74;
+  --border: #dfdad9;
+  --link: #69597b;
+  --active-bg: #dfdad9;
+  --current-line: #f4ede8;
+  --menu-bg: #fffaf3;
+  --menu-hover: #dfdad9;
+  --danger: #8c4d5f;
+  --code-inline-bg: #f2e9e1;
+
+  /* Vim mode pill (docs/VIM.md): backgrounds, and the text on them. */
+  --vim-pill-fg: #faf4ed;
+  --vim-normal: #716d89;
+  --vim-insert: #45767f;
+  --vim-visual: #7a6890;
+  --vim-replace: #a2596e;
+  --vim-command: #9d5f5c;
+
+  --syn-mark: #605c74;
+  --syn-heading: #736287;
+  --syn-code: #945a57;
+  --syn-keyword: #286983;
+  --syn-function: #945a57;
+  --syn-string: #8f6020;
+
+  --alert-note: #286983;
+  --alert-tip: #417079;
+  --alert-important: #736287;
+  --alert-warning: #8f6020;
+  --alert-caution: #995468;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #3b666e;
+  --git-modified: #81561d;
+  --git-conflicted: #8c4d5f;
+
+  --selection: rgba(144, 122, 169, 0.22);
+  --search-match: rgba(234, 157, 52, 0.3);
+  --shadow-raised: 0 1px 2px rgba(87, 82, 121, 0.22);
+  --shadow-tab: 0 1px 2px rgba(87, 82, 121, 0.2);
+  --shadow-popover: 0 2px 6px rgba(87, 82, 121, 0.14), 0 12px 32px rgba(87, 82, 121, 0.24);
+  --scrim: rgba(87, 82, 121, 0.32);
+  --scrollbar: rgba(87, 82, 121, 0.3);
+}
+
+/* ---------- Rosé Pine — Dark ----------
+ * Rosé Pine Moon. Most accents are as published; pine, and the gray and the
+ * red used in the interface, are lightened to reach 4.5:1 on every surface.
+ */
+[data-scheme="rose-pine"][data-mode="dark"] {
+  color-scheme: dark;
+
+  --desk: #1f1d2e;
+  --window: #232136;
+  --surface: #2a273f;
+  --button: #393552;
+  --fg: #e0def4;
+  --muted: #a3a0b8;
+  --border: #44415a;
+  --link: #c4a7e7;
+  --active-bg: #393552;
+  --current-line: #2a283e;
+  --menu-bg: #2a273f;
+  --menu-hover: #393552;
+  --danger: #ed809f;
+  --code-inline-bg: #393552;
+
+  /* Vim mode pill (docs/VIM.md): backgrounds, and the text on them. */
+  --vim-pill-fg: #232136;
+  --vim-normal: #908caa;
+  --vim-insert: #9ccfd8;
+  --vim-visual: #c4a7e7;
+  --vim-replace: #eb6f92;
+  --vim-command: #ea9a97;
+
+  --syn-mark: #a3a0b8;
+  --syn-heading: #c4a7e7;
+  --syn-code: #ea9a97;
+  --syn-keyword: #519ab8;
+  --syn-function: #ea9a97;
+  --syn-string: #f6c177;
+
+  --alert-note: #519ab8;
+  --alert-tip: #9ccfd8;
+  --alert-important: #c4a7e7;
+  --alert-warning: #f6c177;
+  --alert-caution: #eb6f92;
+
+  /* Git status in the tree: the alert colors, adjusted to 4.5:1 on the sidebar, a highlighted and a hovered row. */
+  --git-new: #9ccfd8;
+  --git-modified: #f6c177;
+  --git-conflicted: #ed809f;
+
+  --selection: rgba(196, 167, 231, 0.25);
+  --search-match: rgba(246, 193, 119, 0.3);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-popover: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(31, 29, 46, 0.6);
+  --scrollbar: rgba(224, 222, 244, 0.28);
 }

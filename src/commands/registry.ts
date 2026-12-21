@@ -38,6 +38,7 @@ export type CommandId =
   | "scheme.catppuccin"
   | "scheme.everforest"
   | "scheme.horizon"
+  | "scheme.rosePine"
   | "theme.system"
   | "theme.light"
   | "theme.dark"

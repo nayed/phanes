@@ -11,6 +11,7 @@ import { quit } from "../app/lifecycle";
 import { runCommand } from "../commands/registry";
 import { pathInfo } from "../lib/fs";
 import { dirname, expandHome, resolve } from "../lib/path";
+import { withoutAccents } from "../lib/fuzzy";
 import { focusTree, setSidebarView } from "../state/sidebar";
 import { revealSidebar } from "../state/focus";
 import { useSettings, type SchemeId } from "../state/settings";
@@ -153,7 +154,7 @@ function defineExCommands(): void {
 
 /** A colorscheme by id or name, or the first whose name starts with what was typed. */
 function findScheme(typed: string): SchemeId | undefined {
-  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const plain = (s: string) => withoutAccents(s).toLowerCase().replace(/[^a-z0-9]/g, "");
   const t = plain(typed);
   return (
     SCHEMES_BY_NAME.find((id) => plain(id) === t || plain(COLORSCHEMES[id].name) === t) ??

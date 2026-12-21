@@ -147,6 +147,8 @@ The values below come from each scheme's own palette. Where the scheme's origina
 | Everforest Dark | `#232a2e` | `#9da9a0` | `#a7c080` | `#d699b6` | `#e67e80` | `#e69875` |
 | Horizon Bright | `#fdf0ed` | `#504c50` | `#147e57` | `#8a31b9` | `#da103f` | `#b84c16` |
 | Horizon | `#1c1e26` | `#9ea0a3` | `#29d398` | `#b877db` | `#e95678` | `#fab795` |
+| Rosé Pine Dawn | `#faf4ed` | `#716d89` | `#45767f` | `#7a6890` | `#a2596e` | `#9d5f5c` |
+| Rosé Pine Moon | `#232136` | `#908caa` | `#9ccfd8` | `#c4a7e7` | `#eb6f92` | `#ea9a97` |
 
 Any future colorscheme must define these too, and check the pill text contrast (4.5:1).
 

@@ -257,7 +257,7 @@ Another editor saving an open file (Neovim, say), `git checkout`, files added or
 
 ### Theming
 
-- Five colorschemes: **GitHub Default**, **Gruvbox**, **Catppuccin** (Latte for light, Mocha for dark), **Everforest** and **Horizon** (Horizon Bright for light), each in light and dark variants (see [Design tokens](#design-tokens)). Pick one from the main menu's Color Scheme submenu or from the status bar.
+- Six colorschemes: **GitHub Default**, **Gruvbox**, **Catppuccin** (Latte for light, Mocha for dark), **Everforest**, **Horizon** (Horizon Bright for light) and **Rosé Pine** (Dawn for light, Moon for dark), each in light and dark variants (see [Design tokens](#design-tokens)). Pick one from the main menu's Color Scheme submenu or from the status bar.
 - Default to following the system: GNOME's dark style preference comes from the desktop portal (`src-tauri/src/system_theme.rs`), since WebKitGTK's `prefers-color-scheme` doesn't follow it; the frontend then sets GTK's own light or dark variant with `set_gtk_dark`. The main menu can force Light or Dark. Remember the choice.
 - Structure the CSS so another colorscheme (Tokyo Night, Nord…) is one more set of variable values.
 
@@ -415,7 +415,7 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `editor.toggleRelativeNumbers` | Relative Line Numbers | |
 | `theme.system` / `theme.light` / `theme.dark` | Follow System / Light / Dark | |
 | `theme.cycle` | Switch Color Mode (Follow System → Light → Dark) | |
-| `scheme.githubDefault` / `scheme.gruvbox` / `scheme.catppuccin` / `scheme.everforest` / `scheme.horizon` | GitHub Default / Gruvbox / Catppuccin / Everforest / Horizon | |
+| `scheme.githubDefault` / `scheme.gruvbox` / `scheme.catppuccin` / `scheme.everforest` / `scheme.horizon` / `scheme.rosePine` | GitHub Default / Gruvbox / Catppuccin / Everforest / Horizon / Rosé Pine | |
 | `app.shortcuts` | Keyboard Shortcuts | `Ctrl+?` |
 | `app.commandPalette` | Command Palette | `Shift+Ctrl+P` |
 | `file.quickOpen` | Go to File… | `Ctrl+P` |

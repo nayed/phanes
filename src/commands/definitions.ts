@@ -206,6 +206,7 @@ export function registerAllCommands(): void {
     schemeCommand("scheme.catppuccin", "Catppuccin", "catppuccin"),
     schemeCommand("scheme.everforest", "Everforest", "everforest"),
     schemeCommand("scheme.horizon", "Horizon", "horizon"),
+    schemeCommand("scheme.rosePine", "Rosé Pine", "rose-pine"),
     themeCommand("theme.system", "Follow System", "system"),
     themeCommand("theme.light", "Light", "light"),
     themeCommand("theme.dark", "Dark", "dark"),
