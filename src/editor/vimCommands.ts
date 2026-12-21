@@ -11,7 +11,7 @@ import { quit } from "../app/lifecycle";
 import { runCommand } from "../commands/registry";
 import { pathInfo } from "../lib/fs";
 import { dirname, expandHome, resolve } from "../lib/path";
-import { hideSearch } from "../state/search";
+import { focusTree, setSidebarView } from "../state/sidebar";
 import { revealSidebar } from "../state/focus";
 import { useSettings, type SchemeId } from "../state/settings";
 import {
@@ -126,14 +126,10 @@ function defineExCommands(): void {
   defineEx("tabprevious", "tabp", () => void runCommand("tab.previous"));
   defineEx("Explore", "Ex", () => {
     revealSidebar();
-    // The file tree, not Search in Files: the view switches back if needed.
-    hideSearch();
-    // The tree renders right after when the sidebar was hidden or showed the search.
-    setTimeout(() => {
-      const row = document.querySelector<HTMLElement>("[data-tree] [tabindex='0']")
-        ?? document.querySelector<HTMLElement>("[data-tree] [tabindex]");
-      row?.focus();
-    }, 50);
+    // The file tree, not Search in Files or the outline: the view switches back if needed.
+    setSidebarView("files");
+    // The tree renders right after when the sidebar was hidden or showed another view.
+    setTimeout(focusTree, 50);
   });
   defineEx("theme", "theme", (cm: CM, params: ExParams) => {
     const [name, mode] = (params.args ?? []).map((a) => a.toLowerCase());

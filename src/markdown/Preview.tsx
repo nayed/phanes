@@ -5,6 +5,7 @@ import { pathInfo } from "../lib/fs";
 import { dirname, isMarkdown, resolve } from "../lib/path";
 import { showToast } from "../state/dialogs";
 import { useEditorStatus } from "../state/editorStatus";
+import { useOutline } from "../state/outline";
 import { activeTab, openFile, useTabs } from "../state/tabs";
 import { renderMarkdown } from "./render";
 
@@ -22,7 +23,11 @@ export const Preview = forwardRef<HTMLDivElement>(function Preview(_props, ref) 
     let canceled = false;
     const baseDir = path ? dirname(path) : undefined;
     renderMarkdown(text, { baseDir })
-      .then((out) => !canceled && setHtml(out))
+      .then((out) => {
+        if (canceled) return;
+        setHtml(out.html);
+        useOutline.setState({ headings: out.headings });
+      })
       .catch((err) => console.error("Preview failed", err));
     return () => {
       canceled = true;

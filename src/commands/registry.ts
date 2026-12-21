@@ -27,6 +27,7 @@ export type CommandId =
   | "view.split"
   | "view.preview"
   | "view.toggleSidebar"
+  | "view.toggleOutline"
   | "view.toggleSyncScroll"
   | "view.toggleFocusMode"
   | "editor.toggleVim"

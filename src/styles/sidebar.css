@@ -316,3 +316,34 @@
   background: var(--search-match);
   color: inherit;
 }
+
+/*
+ * The outline (OutlineView.tsx), in place of the tree: the document's
+ * headings as tree rows, the current section highlighted like the open file.
+ */
+.outline-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Rows measure their offsetTop from here, to stay in view. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  outline: none;
+}
+.outline-row {
+  cursor: default;
+}
+/* The keyboard's row shows only while the outline has keyboard focus. */
+.outline-list:focus-visible [data-selected] {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.outline-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--muted);
+}

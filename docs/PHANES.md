@@ -97,7 +97,7 @@ Header bar, 48 px tall, from left to right:
 - **Sidebar toggle** (panel-left icon). Shows and hides the workspace sidebar. Shown in its pressed state while the sidebar is visible.
 - **Title**, centered: the active file's name in bold, and below it the workspace path and save state, e.g. `~/notes · Saved` or `~/notes · Unsaved changes`. Abbreviate the home directory as `~`.
 - **View switcher**: a segmented control with *Editor*, *Split*, *Preview*. The active segment is raised (window background, small shadow, semi-bold).
-- **Main menu** (hamburger). Items: Open Folder…, Recent Folders ▸ (the last 5 folders opened, other than the open one, shown with `~`; then Clear Recent Folders; hidden when empty; a folder that can't be opened anymore leaves the list), New File, Save, Save As…, Color Scheme ▸ (the colorschemes, alphabetical, then Follow System / Light / Dark), Show Sidebar, Focus Mode, Vim Mode, Vim Options ▸ (Use System Clipboard), Relative Line Numbers, Keyboard Shortcuts, About Phanes, Quit.
+- **Main menu** (hamburger). Items: Open Folder…, Recent Folders ▸ (the last 5 folders opened, other than the open one, shown with `~`; then Clear Recent Folders; hidden when empty; a folder that can't be opened anymore leaves the list), New File, Save, Save As…, Color Scheme ▸ (the colorschemes, alphabetical, then Follow System / Light / Dark), Show Sidebar, Show Outline, Focus Mode, Vim Mode, Vim Options ▸ (Use System Clipboard), Relative Line Numbers, Keyboard Shortcuts, About Phanes, Quit.
 - **Window controls**: minimize, maximize/restore, close. Round 24 px buttons with 12 px icons, 10 px apart, on the right. Which buttons show, and on which side, follows the desktop's button layout (GNOME Tweaks › Windows › Titlebar Buttons; GTK's `gtk-decoration-layout`), also while Phanes is running: buttons placed on the left come before the sidebar toggle.
 
 Dragging the header moves the window; double-clicking it toggles maximize.
@@ -106,7 +106,7 @@ Dragging the header moves the window; double-clicking it toggles maximize.
 
 264 px wide, separated from the editor by a 1 px border. Matches `01-main-light`.
 
-- **Header**: a small uppercase "Workspace" label, the workspace path below it (`~/notes`), and buttons on the right: Search in Files (when a folder is open; it switches the sidebar between the tree and the search view) and one to choose a different folder (opens GNOME's own folder chooser through the desktop portal, via the Tauri dialog plugin).
+- **Header**: a small uppercase "Workspace" label, the workspace path below it (`~/notes`), and buttons on the right: Search in Files (when a folder is open; it switches the sidebar between the tree and the search view), Outline (it switches between the tree and the [outline](#outline)) and one to choose a different folder (opens GNOME's own folder chooser through the desktop portal, via the Tauri dialog plugin).
 - **File tree** of the workspace folder: folders first, then files, each alphabetical and case-insensitive. Hide dotfiles and `.git`, `node_modules`. Folders expand and collapse with a chevron; remember which are expanded per workspace.
 - Show markdown files (`.md`, `.markdown`) with a file-text icon and images with an image icon. Other files can be hidden in version 1.
 - Rows are 30 px tall, indented 18 px per level. The file open in the active tab is highlighted (accent tint background, accent text, semi-bold).
@@ -179,7 +179,7 @@ A tab strip above the editor and preview, to the right of the sidebar, as in `01
 - The block is the innermost of: a paragraph, a heading, a fenced or indented code block, a table, an HTML block, a rule, a link reference definition, the front matter. The cursor's own line is always bright. A list or a quote (alerts included) is one block: anywhere in it (an item, a nested list, a quote's second paragraph, code inside an item), the whole outermost list or quote stays bright, with the paragraph right before it when that paragraph ends with a colon ("Extract the claims:"); the two are one block from either side. Any other paragraph before a list or a quote stays its own block. On a blank line between blocks, only that line stays bright. With a selection, or several (Ctrl+D, Ctrl+click, a rectangular selection), every block they touch stays bright, so a selection never lies on dimmed lines.
 - Dimmed lines and their line numbers have 35% opacity (no extra color tokens: the colorscheme's own colors fade), with a short fade (none with reduced motion).
 - Not remembered between launches. The sidebar's own setting is left alone, so leaving focus mode brings the window back as it was.
-- Anything that needs the sidebar leaves focus mode first: `F9` and the sidebar button (Show Sidebar is unchecked in focus mode), Search in Files, New File and New Folder (their names are typed in the tree), and `:Ex` in Vim mode.
+- Anything that needs the sidebar leaves focus mode first: `F9` and the sidebar button (Show Sidebar is unchecked in focus mode), Search in Files, the outline, New File and New Folder (their names are typed in the tree), and `:Ex` in Vim mode.
 
 ### Synced scroll (basic)
 
@@ -231,6 +231,17 @@ Search the **text** of every file of the workspace (Go to File searches names): 
 - A click or `Enter` opens the file with the match selected (with Vim mode on: the cursor on it, to stay in Normal mode), scrolled to the middle, and the editor focused; the results stay. In Preview mode the view switches to Split first, so the match shows. A file's header opens it at its first match. If the file got shorter since, its last line.
 - Keys: `↓` from the field moves into the results, onto the highlighted row (the first match at first); `Enter` in the field opens the highlighted result; `↑` / `↓`, Page Up / Page Down, Home / End (and `j` / `k` / `gg` / `G` with Vim mode on) move through matches and file headers; `↑` from the top, or `Escape`, goes back to the field; `Escape` in the field goes back to the tree, which gets focus. When results refresh, the highlight stays on the same match (or the nearest line of its file). `Shift+Ctrl+F` focuses the field and selects its text (the sidebar button switches between the tree and the search view); the view coming back with the sidebar or the workspace doesn't take focus. The query stays for next time.
 - Rust does the searching (`search_workspace` in `fs.rs`, with the `regex` crate on an escaped query): off the main thread, and a newer full search stops an older one still running (a one-file refresh never stops a full search; it waits for it). Offsets are sent in UTF-16 units, as JavaScript and CodeMirror count. A snippet never ends inside its first match.
+
+### Outline
+
+The active document's headings, in the sidebar in place of the tree (`src/components/OutlineView.tsx`, `src/state/outline.ts`): `Shift+Ctrl+O` (command `view.toggleOutline`, Show Outline), the button in the sidebar header or the main menu. It works without a folder open. The shortcut shows the sidebar if it was hidden and puts focus on the list; again, it goes back to the tree. Not remembered between launches.
+
+- One row per heading, like the tree's rows (30 px, 18 px indent per level, "…" when too long, the whole title as tooltip). A heading sits under the nearest one above it with a lower level, so a skipped level (H1 then H3) indents once. Empty headings are left out; one that is only an image shows its description.
+- The headings come from the preview's rendering (`src/markdown/plugins/headings.ts`), so a `#` in a code block or the front matter isn't one, and `Title` underlined with `===` or an HTML `<h2>` is. They follow edits with the preview (150 ms after typing stops).
+- The **current section** is highlighted like the open file in the tree: the last heading at or above the cursor or, in Preview mode, at the top of the preview (the last heading at the very end). It's kept in view.
+- A click or `Enter` puts the heading at the top of the editor, with the cursor on it and the editor focused; the preview follows, synced scroll on or off. In Preview mode the preview goes there and gets focus.
+- Keys: `↑` / `↓`, Page Up / Page Down, Home / End (and `j` / `k` / `gg` / `G` with Vim mode on) move, `Escape` goes back to the tree, which gets focus (the editor without a folder open).
+- "No headings in this document", or "Open a document to see its outline" with no tab open.
 
 ### Changes made outside Phanes
 
@@ -396,6 +407,7 @@ Register every one of these in the command registry. Shortcuts follow GNOME conv
 | `tab.next` / `tab.previous` | Next / Previous Tab | `Ctrl+Tab` / `Shift+Ctrl+Tab` (also `Ctrl+PageDown` / `Ctrl+PageUp`) |
 | `view.editor` / `view.split` / `view.preview` | Editor / Split / Preview | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` |
 | `view.toggleSidebar` | Show Sidebar | `F9` |
+| `view.toggleOutline` | Show Outline | `Shift+Ctrl+O` |
 | `view.toggleFocusMode` | Focus Mode | `F8` |
 | `view.toggleSyncScroll` | Synced Scroll | |
 | `editor.toggleVim` | Vim Mode (see [`VIM.md`](VIM.md)) | |
@@ -421,7 +433,7 @@ Do not build these now. The foundations above are there so each one is an additi
 
 - ~~Vim keybindings in the editor~~: specified in [`VIM.md`](VIM.md).
 - Mermaid diagrams and math (`$…$`, `$$…$$` with KaTeX), as remark/rehype plugins.
-- Outline panel (document headings) as a second sidebar tab.
+- ~~Outline panel~~: done, see [Outline](#outline).
 - Paste or drop an image: save it to the workspace's `assets/` folder and insert the markdown link.
 - ~~Focus mode~~: done, see [Focus mode](#focus-mode).
 - More colorschemes: Tokyo Night, Nord.

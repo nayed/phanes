@@ -8,6 +8,7 @@ import remarkRehype from "remark-rehype";
 import { unified, type PluggableList } from "unified";
 import { rehypeAlerts } from "./plugins/alerts";
 import { rehypeFrontMatterCard, remarkReadFrontMatter } from "./plugins/frontMatter";
+import { rehypeHeadings, type Heading } from "./plugins/headings";
 import { rehypeShiki } from "./plugins/highlight";
 import { rehypeLocalImages } from "./plugins/localImages";
 import { sanitizeSchema } from "./plugins/schema";
@@ -30,6 +31,7 @@ export const pipeline: PluggableList = [
   rehypeRaw, // parse raw HTML in the document, so it can be sanitized like GitHub does
   rehypeSourceLines, // data-line on blocks, for synced scroll
   [rehypeSanitize, sanitizeSchema], // GitHub's schema: no scripts, ever
+  rehypeHeadings, // the headings, for the outline
   rehypeFrontMatterCard, // the front matter as a card of fields, at the top
   rehypeAlerts, // > [!NOTE] …
   rehypeShiki, // code blocks
@@ -43,8 +45,13 @@ export interface RenderOptions {
   baseDir?: string;
 }
 
-/** Render markdown to sanitized HTML. */
-export async function renderMarkdown(markdown: string, options: RenderOptions = {}): Promise<string> {
+export interface Rendered {
+  html: string;
+  headings: Heading[];
+}
+
+/** Render markdown to sanitized HTML, and list its headings. */
+export async function renderMarkdown(markdown: string, options: RenderOptions = {}): Promise<Rendered> {
   const file = await processor.process({ value: markdown, data: { baseDir: options.baseDir } });
-  return String(file);
+  return { html: String(file), headings: file.data.headings ?? [] };
 }

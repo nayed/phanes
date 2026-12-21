@@ -1,9 +1,11 @@
-import { FolderOpen, FolderPlus, Search } from "lucide-react";
+import { FolderOpen, FolderPlus, Search, TableOfContents } from "lucide-react";
 import { runCommand } from "../commands/registry";
 import { tildify } from "../lib/path";
-import { hideSearch, showSearch, useSearch } from "../state/search";
+import { hideSearch, showSearch } from "../state/search";
+import { useSidebarView } from "../state/sidebar";
 import { useWorkspace } from "../state/workspace";
 import { FileTree } from "./FileTree";
+import { OutlineView } from "./OutlineView";
 import { SearchView } from "./SearchView";
 
 interface Props {
@@ -11,10 +13,11 @@ interface Props {
   onOpenFile: (path: string) => void;
 }
 
-/** The workspace sidebar: header with the folder path, then the file tree or the search view. */
+/** The workspace sidebar: header with the folder path, then the file tree, the search view or the outline. */
 export function Sidebar({ activePath, onOpenFile }: Props) {
   const root = useWorkspace((s) => s.root);
-  const searching = useSearch((s) => s.open);
+  const view = useSidebarView((s) => s.view);
+  const searching = view === "search";
 
   return (
     <aside className="sidebar" aria-label="Workspace">
@@ -40,6 +43,16 @@ export function Sidebar({ activePath, onOpenFile }: Props) {
         <button
           type="button"
           className="icon-button small"
+          aria-label="Outline"
+          aria-pressed={view === "outline"}
+          title="Show Outline (Shift+Ctrl+O)"
+          onClick={() => void runCommand("view.toggleOutline")}
+        >
+          <TableOfContents size={15} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="icon-button small"
           aria-label="Change workspace folder"
           title="Open Folder… (Ctrl+O)"
           onClick={() => void runCommand("workspace.open")}
@@ -47,7 +60,9 @@ export function Sidebar({ activePath, onOpenFile }: Props) {
           <FolderPlus size={15} aria-hidden />
         </button>
       </div>
-      {root && searching ? (
+      {view === "outline" ? (
+        <OutlineView />
+      ) : root && searching ? (
         <SearchView />
       ) : root ? (
         <div className="sidebar-scroll">

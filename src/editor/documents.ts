@@ -187,6 +187,15 @@ export function revealInEditor(line: number, column: number, length: number): vo
   requestAnimationFrame(() => target.dispatch({ effects: EditorView.scrollIntoView(anchor, { y: "center" }) }));
 }
 
+/** Put the cursor at the start of a line (from 1) of the active document, that line at the top, and focus the editor. */
+export function revealLine(line: number): void {
+  if (!view) return;
+  const doc = view.state.doc;
+  const anchor = doc.line(Math.min(Math.max(line, 1), doc.lines)).from;
+  view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "start", yMargin: 0 }) });
+  view.focus();
+}
+
 /** Put the document of `id` into the editor view, keeping the previous one's scroll. */
 export function showDoc(id: string | null): void {
   if (view && activeId && docs.has(activeId) && activeId !== id) {

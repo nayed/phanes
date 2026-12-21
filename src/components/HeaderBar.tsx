@@ -54,6 +54,7 @@ const mainMenu = (recent: MenuEntry[]): MenuEntry[] => [
     ],
   },
   { kind: "command", id: "view.toggleSidebar" },
+  { kind: "command", id: "view.toggleOutline" },
   { kind: "command", id: "view.toggleFocusMode" },
   { kind: "separator" },
   { kind: "command", id: "editor.toggleVim" },

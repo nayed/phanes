@@ -16,12 +16,11 @@ import { useEditorStatus } from "./editorStatus";
 import { revealSidebar } from "./focus";
 import { useGit } from "./git";
 import { useSettings } from "./settings";
+import { setSidebarView, sidebarView } from "./sidebar";
 import { activeTab, openFile, useTabs, type Tab } from "./tabs";
 import { useWorkspace } from "./workspace";
 
 interface SearchStore {
-  /** The sidebar shows the search view instead of the file tree. */
-  open: boolean;
   query: string;
   status: "idle" | "searching" | "done" | "error";
   results: SearchResults | null;
@@ -33,7 +32,6 @@ interface SearchStore {
 }
 
 export const useSearch = create<SearchStore>(() => ({
-  open: false,
   query: "",
   status: "idle",
   results: null,
@@ -45,16 +43,20 @@ export const useSearch = create<SearchStore>(() => ({
 /** A query that searches something: spaces alone don't. */
 const searchable = (query: string) => query.trim() !== "";
 
+/** The sidebar shows the search view. */
+const searchOpen = () => sidebarView() === "search";
+
 /** Show the search view (and the sidebar if it was hidden), its field focused. */
 export function showSearch(): void {
   revealSidebar();
-  useSearch.setState((s) => ({ open: true, focusRequest: s.focusRequest + 1 }));
+  setSidebarView("search");
+  useSearch.setState((s) => ({ focusRequest: s.focusRequest + 1 }));
   if (searchable(useSearch.getState().query)) scheduleFull(0);
 }
 
 /** Back to the file tree; the query stays for next time. */
 export function hideSearch(): void {
-  useSearch.setState({ open: false });
+  if (searchOpen()) setSidebarView("files");
 }
 
 export function setSearchQuery(query: string): void {
@@ -98,10 +100,10 @@ function unsavedTexts(root: string): Record<string, string> {
 }
 
 async function runFull(): Promise<void> {
-  const { query, open } = useSearch.getState();
+  const { query } = useSearch.getState();
   const root = useWorkspace.getState().root;
   const id = ++generation;
-  if (!open) return;
+  if (!searchOpen()) return;
   if (!root || !searchable(query)) {
     useSearch.setState({ status: "idle", results: null, searchedQuery: "", error: null });
     return;
@@ -127,8 +129,8 @@ async function runFull(): Promise<void> {
 
 /** Search these files again soon; a full search if there are no results to update. */
 function refreshFiles(paths: string[]): void {
-  const { open, query, results, searchedQuery } = useSearch.getState();
-  if (!open || !searchable(query)) return;
+  const { query, results, searchedQuery } = useSearch.getState();
+  if (!searchOpen() || !searchable(query)) return;
   if (!results || searchedQuery !== query) {
     // A full search on its way: don't restart it (frequent changes would keep
     // the first results from ever coming); refresh these files after it.
@@ -255,8 +257,8 @@ export function installSearch(): void {
     if (!paths.length) return;
     if (paths.every(isMarkdown)) refreshFiles(paths);
     else {
-      const { open, query } = useSearch.getState();
-      if (open && searchable(query)) scheduleFull(400);
+      const { query } = useSearch.getState();
+      if (searchOpen() && searchable(query)) scheduleFull(400);
     }
   });
   // Another workspace: old results (and searches still running) don't apply.
@@ -264,6 +266,6 @@ export function installSearch(): void {
     if (s.root === prev.root) return;
     generation++;
     useSearch.setState({ results: null, searchedQuery: "", status: "idle" });
-    if (useSearch.getState().open && searchable(useSearch.getState().query)) scheduleFull(400);
+    if (searchOpen() && searchable(useSearch.getState().query)) scheduleFull(400);
   });
 }

@@ -1,6 +1,7 @@
 import { quit } from "../app/lifecycle";
 import { openPalette, showPanel } from "../state/dialogs";
 import { revealSidebar, sidebarShown, toggleFocusMode, useFocusMode } from "../state/focus";
+import { outlineShown, toggleOutline } from "../state/outline";
 import { showSearch } from "../state/search";
 import { useSettings, type ColorSchemePreference, type SchemeId, type ViewMode } from "../state/settings";
 import { copyPath, createItem, duplicateItem, revealItem, startRename, trashItem } from "../state/fileOps";
@@ -161,6 +162,13 @@ export function registerAllCommands(): void {
       // In focus mode the sidebar is hidden whatever this says: F9 leaves focus mode to show it.
       run: () => (sidebarShown() ? settings().set({ sidebarVisible: false }) : revealSidebar()),
       isChecked: sidebarShown,
+    },
+    {
+      id: "view.toggleOutline",
+      label: "Show Outline",
+      shortcut: "Shift+Ctrl+O",
+      run: toggleOutline,
+      isChecked: outlineShown,
     },
     {
       id: "view.toggleFocusMode",

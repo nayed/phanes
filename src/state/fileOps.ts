@@ -5,6 +5,7 @@ import { createDir, createFile, duplicatePath, pathInfo, renamePath, revealPath,
 import { basename, dirname, extname, isInside, join, rebase } from "../lib/path";
 import { ask, showToast } from "./dialogs";
 import { revealSidebar } from "./focus";
+import { setSidebarView } from "./sidebar";
 import { activeTab, dropTabsInside, newUntitledTab, onPathRenamed, openFile, tabsInside } from "./tabs";
 import { refreshTree, setExpanded, useWorkspace } from "./workspace";
 
@@ -40,8 +41,9 @@ export async function createItem(kind: "file" | "folder", ctx: CommandContext): 
   const root = useWorkspace.getState().root;
   if (folder !== root) await setExpanded(folder, true);
   await refreshTree();
-  // The name is typed in the tree: show it (and leave focus mode) if hidden.
+  // The name is typed in the tree: show it (and leave focus mode, search or the outline) if hidden.
   revealSidebar();
+  setSidebarView("files");
   useWorkspace.setState({ selected: path, renaming: { path, isNew: true } });
 }
 

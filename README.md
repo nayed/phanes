@@ -57,7 +57,7 @@ Optional: turn it on from the **Vim** toggle in the status bar or the main menu 
 - A block cursor, Visual selections tinted to match the pill, and a command line at the bottom of the editor with a match count for searches.
 - Ex commands that act like the menus: `:w`, `:wa`, `:q`, `:wq`, `:x`, `:qa`, `:e path`, `:tabnew`, `:tabn` / `:tabp` (and `gt` / `gT`), `:Ex`, `:set wrap` / `rnu` / `nu` / `clipboard`, and `:theme name [light|dark|system]`. Tab completes command names (`:` then Tab lists them all), paths after `:e` and color schemes after `:theme`.
 - Yank and paste share the system clipboard (`clipboard=unnamedplus`, on by default).
-- Vim keys in the preview (`j` / `k`, `gg` / `G`, `Ctrl+D` / `Ctrl+U`), the sidebar (`j` / `k`, `h` / `l`) and search results (`j` / `k`, `gg` / `G`).
+- Vim keys in the preview (`j` / `k`, `gg` / `G`, `Ctrl+D` / `Ctrl+U`), the sidebar (`j` / `k`, `h` / `l`) and search results or the outline (`j` / `k`, `gg` / `G`).
 - A **vimrc** at `~/.config/phanes/vimrc` for mappings, `let mapleader` and `set` (for example `imap jk <Esc>`); lines Phanes doesn't support are listed in the status bar.
 - While the editor has focus, Vim gets its Ctrl keys (`Ctrl+W`, `Ctrl+O`, `Ctrl+N`…); `Ctrl+S`, `Ctrl+Tab` and the other app shortcuts keep working. The Keyboard Shortcuts dialog lists them.
 
@@ -110,6 +110,7 @@ A path that doesn't exist opens as a new, unsaved file at that path. While Phane
 - **Command palette** (`Shift+Ctrl+P`): type a few letters of any command and press Enter.
 - **Go to File** (`Ctrl+P`): fuzzy-find any markdown file in the workspace by name (`fp` finds `blog/first-post.md`).
 - **Search in Files** (`Shift+Ctrl+F`): search the text of every markdown file in the workspace, results grouped by file in the sidebar; click one to jump to it. Unsaved changes are searched too.
+- **Outline** (`Shift+Ctrl+O`): the document's headings in the sidebar, with the current section highlighted; click one to jump to it.
 - Most actions have a shortcut. Press `Ctrl+?` to see them all.
 
 ### Private
@@ -266,13 +267,13 @@ Packages built on your machine only run on systems with the same C library (glib
 | Path | What |
 | --- | --- |
 | `src/app/` | App shell, startup, theme, synced scroll, quitting |
-| `src/components/` | Header bar, sidebar and tree, Search in Files, tabs, status bar, menus, the command palette, dialogs |
+| `src/components/` | Header bar, sidebar and tree, Search in Files, the outline, tabs, status bar, menus, the command palette, dialogs |
 | `src/editor/` | CodeMirror setup (`extensions.ts`) and per-tab editor state |
 | `src/markdown/` | The unified pipeline (`render.ts`), its plugins and the preview |
 | `src/commands/` | The command registry and keyboard shortcuts |
 | `src/lib/fs.ts` | The only module that talks to Rust about files: the file watcher, Go to File's listing, Search in Files and git status too |
 | `src/dev/` | The fake backend for `npm run dev` in a browser (`browserMock.ts`, `mockFs.ts`) |
-| `src/state/` | Settings, workspace, tabs, file operations, outside changes, search (`search.ts`), git status (`git.ts`), focus mode (`focus.ts`) |
+| `src/state/` | Settings, workspace, tabs, file operations, outside changes, search (`search.ts`), the outline (`outline.ts`), git status (`git.ts`), focus mode (`focus.ts`) |
 | `src/styles/` | `tokens.css` (colorschemes) and the rest of the CSS |
 | `src-tauri/src/` | `fs.rs` (all file access: the watcher, Go to File's listing, Search in Files, git status), `cli.rs` (command-line arguments), `single_instance.rs` (later launches open in the running window), `window.rs` (title bar style), `window_state.rs` (window size), `app_state.rs` and `state_dir.rs` (saved state in `~/.local/state/phanes`), `system_theme.rs` and `gtk_theme.rs` (light/dark), `appimage.rs` (AppImage launcher and wrappers) |
 
