@@ -195,7 +195,7 @@ the current file's path shortened like Vim's `pathshorten` (`~/C/M/P/s/s/app_sta
 
 A command-palette-style popover that opens above the colorscheme name, right-aligned with it. It scales to twenty colorschemes.
 
-- **Search field** at the top ("Search color schemes"), focused on open: typing filters the list by name.
+- **Search field** at the top ("Search color schemes"), focused on open: typing filters the list by name, ignoring case and accents ("rose" finds Rosé Pine).
 - **One row per colorscheme**: a color strip (its background, red, green, blue and text colors), the name, and on the right `Current` for the chosen colorscheme (its name in semi-bold) or `Previewing` for the highlighted one.
 - **Key hints** at the bottom: `↑↓ preview`, `Enter apply`, `Esc revert`.
 - **Live preview:** the arrow keys move the highlight, and the highlighted colorscheme is shown on the whole window right away, without being saved. The status bar keeps showing the chosen one.
@@ -216,7 +216,7 @@ One popover for both (`src/components/Palette.tsx`), centered at the top of the 
 
 - **Command palette** (`Shift+Ctrl+P`): every command of the registry available right now (disabled ones, those that need a tree item, and the palette's own two are left out), with its shortcut, and a check for toggles that are on; then the recent folders ("Open Recent Folder: ~/notes"). Commands whose label needs its menu are prefixed: "Color Scheme: Gruvbox", "Color Mode: Dark".
 - **Go to File** (`Ctrl+P`): every markdown file of the workspace, at any depth (the files the tree would show: no dotfiles, `.git` or `node_modules`; from `list_markdown_files` in `fs.rs`, which follows linked folders only when they lead inside the workspace and stops at 20,000 files or 10,000 folders), plus the open tabs' files, even outside the workspace. Each shows as its name then its folder, muted; a long name ends in "…" and its folder gives way first. The active tab's own file is never listed. With nothing typed: the other open tabs first, then the rest by path. Without a workspace, only open files can be found; with nothing typed and no other file open, it says "Open a folder to look for its files". A file gone since the list was read shows a message instead of opening.
-- Typing filters with a **fuzzy match** (`src/lib/fuzzy.ts`): the letters in order, not necessarily side by side, so "rln" finds Relative Line Numbers and "fp" finds `blog/first-post.md`. Matches at word starts, side by side and in a file's own name (rather than its folders) rank first; matched letters are bold. Go to File shows at most 50 rows; the command list isn't capped.
+- Typing filters with a **fuzzy match** (`src/lib/fuzzy.ts`): the letters in order, not necessarily side by side, ignoring case, spaces and accents on Latin letters, so "rln" finds Relative Line Numbers and "fp" finds `blog/first-post.md`. Matches at word starts, side by side and in a file's own name (rather than its folders) rank first; matched letters are bold. Go to File shows at most 50 rows; the command list isn't capped.
 - `↑` / `↓` (and Page Up / Page Down) move, `Enter` or a click runs or opens, `Escape` closes and puts focus back where it was; a click elsewhere closes and leaves focus where the click put it. Enter while an input method is composing text belongs to the input method. In Go to File, typing `>` first switches to the command palette, as in other editors (anything pasted after the `>` carries over).
 - Both shortcuts stay app shortcuts with Vim mode on.
 

@@ -168,11 +168,11 @@ Register these once at startup with `Vim.defineEx(name, prefix, handler)`. Each 
 | `:e path` | open in a tab (or focus it) | Path relative to the current file's folder; `:e` alone reloads from disk (asks if modified) |
 | `:tabnew [path]`, `:tabe [path]` | `tab.new` (New Document) or open | |
 | `:tabn`, `:tabp` | `tab.next`, `tab.previous` | Also map `gt` / `gT` in Normal mode to these |
-| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden (leaving focus mode), and the file tree if Search in Files was open |
+| `:Ex`, `:Explore` | focus the workspace sidebar | Shows it first if hidden (leaving focus mode), and the file tree if Search in Files or the outline was open |
 | `:set wrap` / `:set nowrap` | editor line wrapping | |
 | `:set rnu` / `:set nornu`, `:set nu` / `:set nonu` | `editor.toggleRelativeNumbers` / line numbers | |
 | `:set clipboard=unnamedplus` / `:set clipboard=` | the `vimSystemClipboard` setting (`editor.toggleVimClipboard`) | |
-| `:theme name [light\|dark\|system]` | colorscheme | Phanes extra. `:theme gruvbox`, `:theme catppuccin dark`, `:theme everforest system`; alone, it shows the current scheme and mode; Tab-completes scheme names. |
+| `:theme name [light\|dark\|system]` | colorscheme | Phanes extra. `:theme gruvbox`, `:theme catppuccin dark`, `:theme everforest system`; alone, it shows the current scheme and mode; Tab-completes scheme names. Names are one word, as Tab completes them (`rose-pine`, `github-default`); the start of a name is enough, with or without accents (`:theme rose dark`). |
 | `:noh` | clear search highlight | Built into the extension |
 
 `gt` / `gT`: use `Vim.defineAction` + `Vim.mapCommand` (or `Vim.map("gt", ":tabn<CR>")`) so they go through the same commands.

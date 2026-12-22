@@ -1,8 +1,8 @@
 /**
  * Fuzzy matching for the command palette and Go to File: the typed letters
  * must appear in order, not necessarily side by side ("rln" finds
- * "Relative Line Numbers", "ppmd" finds "projects/plan.md"). Case and spaces in the query are
- * ignored.
+ * "Relative Line Numbers", "ppmd" finds "projects/plan.md"). Case,
+ * spaces in the query and accents on Latin letters are ignored.
  */
 
 export interface FuzzyMatch {
@@ -69,7 +69,7 @@ function matchFrom(query: string, target: string, lower: string, start: number):
 
 /** The best match of `query` in `target`, or null when its letters aren't all there in order. */
 export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
-  const q = lowerKeepingLength(query.replace(/\s+/g, ""));
+  const q = lowerKeepingLength(query.normalize("NFC").replace(/\s+/g, ""));
   if (!q) return { score: 0, indices: [] };
   const lower = lowerKeepingLength(target);
   let best: FuzzyMatch | null = null;
