@@ -4,6 +4,7 @@
  * own rendering, so the two always agree on what a heading is.
  */
 import { create } from "zustand";
+import { pauseSyncScroll } from "../app/syncScroll";
 import { focusEditor, revealLine } from "../editor/documents";
 import type { Heading } from "../markdown/plugins/headings";
 import { revealSidebar, sidebarShown } from "./focus";
@@ -75,8 +76,10 @@ export function goToHeading({ line }: Heading): void {
     previewElement()?.focus({ preventScroll: true });
     return;
   }
+  // Synced scroll can't do it: near its end the editor has no room to bring the heading to the top.
+  if (viewMode === "split" && syncScroll) pauseSyncScroll();
   revealLine(line);
-  if (viewMode === "split" && !syncScroll) scrollPreviewTo(line);
+  if (viewMode === "split") scrollPreviewTo(line);
 }
 
 /** Preview mode: the current heading is the last one at or above the top; at the very end, the last of all. */

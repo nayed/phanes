@@ -86,6 +86,24 @@ export function syncEditorToPreview(view: EditorView, preview: HTMLElement): voi
   view.scrollDOM.scrollTop = editorTopFor(view, line);
 }
 
+let pausedUntil = 0;
+
+/**
+ * Leave both panes alone while an outline jump places each of them itself.
+ * The editor scrolls on its next frame and its scroll event follows, so the
+ * pause starts counting only after two frames, however slow they are.
+ */
+export function pauseSyncScroll(): void {
+  pausedUntil = Infinity;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      pausedUntil = performance.now() + 120;
+    }),
+  );
+}
+
+const paused = () => performance.now() < pausedUntil;
+
 /**
  * Keep the two panes in step. Scroll events caused by syncing are ignored
  * for a moment so the panes don't chase each other.
@@ -97,21 +115,21 @@ export function installSyncScroll(getView: () => EditorView | null, preview: HTM
   let editorEl: HTMLElement | null;
 
   const onEditorScroll = () => {
-    if (performance.now() < ignoreEditorUntil) return;
+    if (paused() || performance.now() < ignoreEditorUntil) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       const view = getView();
-      if (!view) return;
+      if (!view || paused()) return;
       ignorePreviewUntil = performance.now() + 120;
       syncPreviewToEditor(view, preview);
     });
   };
   const onPreviewScroll = () => {
-    if (performance.now() < ignorePreviewUntil) return;
+    if (paused() || performance.now() < ignorePreviewUntil) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       const view = getView();
-      if (!view) return;
+      if (!view || paused()) return;
       ignoreEditorUntil = performance.now() + 120;
       syncEditorToPreview(view, preview);
     });
