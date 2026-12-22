@@ -201,10 +201,13 @@ fn launcher_entry(template: &str, appimage: &Path) -> Option<String> {
             _ => quoted.push(c),
         }
     }
+    // Then the file format's own escaping: a backslash in any value is doubled.
+    let escaped = |value: &str| value.replace('\\', r"\\");
+    let (exec, try_exec) = (escaped(&quoted), escaped(path));
     let mut entry = String::new();
     for line in template.lines() {
         if line.starts_with("Exec=") {
-            entry.push_str(&format!("Exec=\"{quoted}\" %F\nTryExec={path}\n{LAUNCHER_MARK}\n"));
+            entry.push_str(&format!("Exec=\"{exec}\" %F\nTryExec={try_exec}\n{LAUNCHER_MARK}\n"));
         } else if !line.starts_with("TryExec=") {
             entry.push_str(line);
             entry.push('\n');
@@ -258,9 +261,11 @@ mod tests {
         let entry = launcher_entry(template, Path::new("/home/me/My Apps/Phanes $1.AppImage")).unwrap();
         assert_eq!(
             entry,
-            "[Desktop Entry]\nName=Phanes\nExec=\"/home/me/My Apps/Phanes \\$1.AppImage\" %F\n\
+            "[Desktop Entry]\nName=Phanes\nExec=\"/home/me/My Apps/Phanes \\\\$1.AppImage\" %F\n\
              TryExec=/home/me/My Apps/Phanes $1.AppImage\nX-Phanes-AppImage=true\nIcon=io.nayed.Phanes\n"
         );
+        let entry = launcher_entry(template, Path::new(r"/a\b.AppImage")).unwrap();
+        assert!(entry.contains("Exec=\"/a\\\\\\\\b.AppImage\" %F\nTryExec=/a\\\\b.AppImage\n"), "{entry}");
         assert!(launcher_entry("[Desktop Entry]\nName=Phanes\n", Path::new("/a")).is_none());
     }
 
