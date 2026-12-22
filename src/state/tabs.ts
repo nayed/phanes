@@ -120,14 +120,17 @@ function isPristineUntitled(tab: Tab | null): boolean {
 /** Open a file in a tab, or focus its tab if it is already open. */
 export async function openFile(path: string, opts: { activate?: boolean } = {}): Promise<void> {
   const activate = opts.activate ?? true;
-  const existing = useTabs.getState().tabs.find((t) => t.path === path);
-  if (existing) {
-    if (activate) activateTab(existing.id);
-    return;
-  }
+  const alreadyOpen = () => {
+    const existing = useTabs.getState().tabs.find((t) => t.path === path);
+    if (existing && activate) activateTab(existing.id);
+    return !!existing;
+  };
+  if (alreadyOpen()) return;
   const text = await readTextFile(path);
   const root = useWorkspace.getState().root;
   if (!root || !isInside(path, root)) await allowAssetDir(dirname(path));
+  // Opened again meanwhile (a double-click): two tabs would overwrite each other when saved.
+  if (alreadyOpen()) return;
   const replace = activate ? activeTab() : null;
   addTab(
     {
