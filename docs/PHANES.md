@@ -236,10 +236,10 @@ Search the **text** of every file of the workspace (Go to File searches names): 
 
 The active document's headings, in the sidebar in place of the tree (`src/components/OutlineView.tsx`, `src/state/outline.ts`): `Shift+Ctrl+O` (command `view.toggleOutline`, Show Outline), the button in the sidebar header or the main menu. It works without a folder open. The shortcut shows the sidebar if it was hidden and puts focus on the list; again, it goes back to the tree. Not remembered between launches.
 
-- One row per heading, like the tree's rows (30 px, 18 px indent per level, "…" when too long, the whole title as tooltip). A heading sits under the nearest one above it with a lower level, so a skipped level (H1 then H3) indents once. Empty headings are left out; one that is only an image shows its description.
+- One row per heading, like the tree's rows (30 px, 18 px indent per level, "…" when too long, the whole title as tooltip). A heading sits under the nearest one above it with a lower level, so a skipped level (H1 then H3) indents once. Empty headings are left out; one that is only an image shows its description. A footnote's number isn't part of the title.
 - The headings come from the preview's rendering (`src/markdown/plugins/headings.ts`), so a `#` in a code block or the front matter isn't one, and `Title` underlined with `===` or an HTML `<h2>` is. They follow edits with the preview (150 ms after typing stops).
 - The **current section** is highlighted like the open file in the tree: the last heading at or above the cursor or, in Preview mode, at the top of the preview (the last heading at the very end). It's kept in view.
-- A click or `Enter` puts the heading at the top of the editor, with the cursor on it and the editor focused; the preview follows, synced scroll on or off. In Preview mode the preview goes there and gets focus.
+- A click or `Enter` puts the heading at the top of the editor, with the cursor on it and the editor focused; the preview follows, synced scroll on or off. In Preview mode the preview goes there and gets focus. A closed `<details>` around the heading opens.
 - Keys: `↑` / `↓`, Page Up / Page Down, Home / End (and `j` / `k` / `gg` / `G` with Vim mode on) move, `Escape` goes back to the tree, which gets focus (the editor without a folder open).
 - "No headings in this document", or "Open a document to see its outline" with no tab open.
 

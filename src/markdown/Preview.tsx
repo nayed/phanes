@@ -7,7 +7,7 @@ import { showToast } from "../state/dialogs";
 import { useEditorStatus } from "../state/editorStatus";
 import { useOutline } from "../state/outline";
 import { activeTab, openFile, useTabs } from "../state/tabs";
-import { renderMarkdown } from "./render";
+import { renderMarkdown, type Rendered } from "./render";
 
 /**
  * The live preview: GitHub-style rendering of the active document, re-rendered
@@ -17,22 +17,23 @@ export const Preview = forwardRef<HTMLDivElement>(function Preview(_props, ref) 
   const text = useEditorStatus((s) => s.text);
   const version = useEditorStatus((s) => s.version);
   const path = useTabs((s) => activeTab(s)?.path ?? null);
-  const [html, setHtml] = useState("");
+  const [{ html, headings }, setRendered] = useState<Rendered>({ html: "", headings: [] });
 
   useEffect(() => {
     let canceled = false;
     const baseDir = path ? dirname(path) : undefined;
     renderMarkdown(text, { baseDir })
       .then((out) => {
-        if (canceled) return;
-        setHtml(out.html);
-        useOutline.setState({ headings: out.headings });
+        if (!canceled) setRendered(out);
       })
       .catch((err) => console.error("Preview failed", err));
     return () => {
       canceled = true;
     };
   }, [text, version, path]);
+
+  // Once the new HTML is in place: the outline measures it.
+  useEffect(() => useOutline.setState({ headings }), [headings]);
 
   const onClick = (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a");

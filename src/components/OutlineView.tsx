@@ -37,9 +37,12 @@ export function OutlineView() {
 
   const indents = useMemo(() => depths(headings), [headings]);
   const line = inPreview ? previewLine : cursorLine;
-  // The last heading at or above that line; -1 before the first.
-  const next = headings.findIndex((h) => h.line > line);
-  const current = next < 0 ? headings.length - 1 : next - 1;
+  // The nearest heading at or above that line; -1 before the first. Not simply
+  // the last one: those in footnotes come at the end, whatever their line.
+  const current = headings.reduce(
+    (best, h, i) => (h.line <= line && (best < 0 || h.line >= headings[best].line) ? i : best),
+    -1,
+  );
   const selected = Math.min(moved ?? Math.max(current, 0), headings.length - 1);
 
   useEffect(() => {
@@ -58,6 +61,7 @@ export function OutlineView() {
     const preview = previewElement();
     if (!inPreview || !preview) return;
     const follow = () => followPreview(preview);
+    forgetJump(); // the lines may have moved
     follow();
     preview.addEventListener("scroll", follow, { passive: true });
     return () => preview.removeEventListener("scroll", follow);

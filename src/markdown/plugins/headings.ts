@@ -1,4 +1,4 @@
-import type { Element, Root } from "hast";
+import type { Element, ElementContent, Root } from "hast";
 import { toText } from "hast-util-to-text";
 import { visit } from "unist-util-visit";
 import type { VFile } from "vfile";
@@ -30,10 +30,21 @@ export function rehypeHeadings() {
       const level = /^h([1-6])$/.exec(node.tagName)?.[1];
       const line = Number(node.properties.dataLine);
       if (!level || !line) return;
-      const text = toText(node).replace(/\s+/g, " ").trim() || imageText(node);
+      const text = toText(withoutFootnotes(node)).replace(/\s+/g, " ").trim() || imageText(node);
       if (text) headings.push({ level: Number(level), text, line });
     });
     file.data.headings = headings;
+  };
+}
+
+/** The heading without its footnote references: their numbers aren't part of the title. */
+function withoutFootnotes(node: Element): Element {
+  const isReference = (el: Element) =>
+    el.tagName === "sup" &&
+    el.children.some((c) => c.type === "element" && c.tagName === "a" && c.properties.dataFootnoteRef !== undefined);
+  return {
+    ...node,
+    children: node.children.flatMap<ElementContent>((c) => (c.type !== "element" ? [c] : isReference(c) ? [] : [withoutFootnotes(c)])),
   };
 }
 

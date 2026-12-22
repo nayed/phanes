@@ -54,15 +54,25 @@ export const previewElement = () => document.querySelector<HTMLElement>(".previe
 /** Where the last jump left the preview: that scroll event must not change the current heading. */
 let jumpedTo: number | null = null;
 
-/** Another document: its scroll position says nothing about the last jump. */
+/** Another document, or a new version of it: the scroll position says nothing about the last jump. */
 export function forgetJump(): void {
   jumpedTo = null;
+}
+
+/** The closed `<details>` hiding an element (its own summary always shows). */
+function closedAround(el: Element): HTMLDetailsElement[] {
+  const closed: HTMLDetailsElement[] = [];
+  for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) {
+    if (!d.open && !d.querySelector(":scope > summary")?.contains(el)) closed.push(d);
+  }
+  return closed;
 }
 
 function scrollPreviewTo(line: number): void {
   const preview = previewElement();
   const heading = preview?.querySelector(`:is(h1, h2, h3, h4, h5, h6)[data-line="${line}"]`);
   if (!preview || !heading) return;
+  for (const details of closedAround(heading)) details.open = true;
   preview.scrollTop += heading.getBoundingClientRect().top - preview.getBoundingClientRect().top - TOP_MARGIN;
   jumpedTo = preview.scrollTop;
   useOutline.setState({ previewLine: line });
@@ -91,6 +101,7 @@ export function followPreview(preview: HTMLElement): void {
   let previewLine = 0;
   for (const el of preview.querySelectorAll<HTMLElement>(":is(h1, h2, h3, h4, h5, h6)[data-line]")) {
     if (!atEnd && el.getBoundingClientRect().top > top) break;
+    if (closedAround(el).length) continue;
     previewLine = Number(el.dataset.line);
   }
   useOutline.setState({ previewLine });
