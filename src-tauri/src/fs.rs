@@ -234,17 +234,50 @@ fn duplicate_target(path: &Path) -> PathBuf {
         .expect("an unused name always exists")
 }
 
-fn copy_recursive(from: &Path, to: &Path) -> io::Result<()> {
-    if from.is_dir() {
-        fs::create_dir(to)?;
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
-            copy_recursive(&entry.path(), &to.join(entry.file_name()))?;
+/// Copy what's in the folder `from` into `to`, links as links: one may lead
+/// nowhere, or back to the folder itself.
+fn copy_contents(from: &Path, to: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            copy_link(&source, &target)?;
+        } else if kind.is_dir() {
+            fs::create_dir(&target)?;
+            copy_contents(&source, &target)?;
+        } else {
+            fs::copy(&source, &target)?;
         }
-        Ok(())
-    } else {
-        fs::copy(from, to).map(|_| ())
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(fs::read_link(from)?, to)
+}
+
+#[cfg(not(unix))]
+fn copy_link(from: &Path, to: &Path) -> io::Result<()> {
+    fs::copy(from, to).map(|_| ())
+}
+
+/// Copy a file or folder to `to`, which doesn't exist yet. A folder that
+/// can't be copied whole leaves nothing behind.
+fn copy_item(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_dir() {
+        return fs::copy(from, to).map(|_| ());
+    }
+    // A link to a folder it is in: the copy would land in what's being copied.
+    let parent = fs::canonicalize(to.parent().unwrap_or(Path::new("/")))?;
+    if parent.starts_with(fs::canonicalize(from)?) {
+        return Err(io::Error::other("it links to a folder that contains it"));
+    }
+    fs::create_dir(to)?;
+    copy_contents(from, to).inspect_err(|_| {
+        let _ = fs::remove_dir_all(to);
+    })
 }
 
 /// Copy a file or folder next to itself and return the new path.
@@ -252,7 +285,7 @@ fn copy_recursive(from: &Path, to: &Path) -> io::Result<()> {
 pub fn duplicate_path(path: String) -> Result<String> {
     let from = Path::new(&path);
     let to = duplicate_target(from);
-    copy_recursive(from, &to).map_err(|e| err("Cannot duplicate", from, e))?;
+    copy_item(from, &to).map_err(|e| err("Cannot duplicate", from, e))?;
     Ok(path_string(&to))
 }
 
@@ -1043,6 +1076,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("sub")).unwrap();
         dir
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn duplicates_a_folder_with_its_links() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("phanes-duplicate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let notes = dir.join("notes");
+        fs::create_dir_all(notes.join("sub")).unwrap();
+        fs::write(notes.join("sub/a.md"), "a").unwrap();
+        symlink("me@host.123", notes.join(".#a.md")).unwrap(); // leads nowhere, as Emacs' locks do
+        symlink(".", notes.join("self")).unwrap();
+
+        let copy = PathBuf::from(duplicate_path(notes.to_string_lossy().into_owned()).unwrap());
+        assert_eq!(copy, dir.join("notes copy"));
+        assert_eq!(fs::read_to_string(copy.join("sub/a.md")).unwrap(), "a");
+        assert_eq!(fs::read_link(copy.join(".#a.md")).unwrap(), Path::new("me@host.123"));
+        assert_eq!(fs::read_link(copy.join("self")).unwrap(), Path::new("."));
+
+        // The link itself can't be copied as a folder: it would hold its own copy.
+        assert!(duplicate_path(notes.join("self").to_string_lossy().into_owned()).is_err());
+        assert!(!notes.join("self copy").exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
