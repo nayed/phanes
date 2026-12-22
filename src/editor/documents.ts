@@ -106,7 +106,7 @@ export function getDocSavedText(id: string): string {
   return docs.get(id)?.saved.toString() ?? "";
 }
 
-/** Record `text` as what's on disk, e.g. after another program changed the file. */
+/** Record `text` as what's on disk, after a save or when another program changed the file. */
 export function setDocSaved(id: string, text: string): void {
   const doc = docs.get(id);
   if (doc) doc.saved = toText(text);
@@ -143,12 +143,6 @@ export function replaceDocText(id: string, text: string): void {
 /** A Text the way CodeMirror splits lines (`\r\n`, `\r` and `\n` all end one). */
 function toText(text: string): Text {
   return Text.of(text.split(/\r\n?|\n/));
-}
-
-/** Record the current document as saved. */
-export function markDocSaved(id: string): void {
-  const doc = docs.get(id);
-  if (doc) doc.saved = doc.state.doc;
 }
 
 /* ---------- The one editor view ---------- */

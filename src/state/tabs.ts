@@ -6,7 +6,6 @@ import {
   getDocSavedText,
   getDocText,
   isDocDirty,
-  markDocSaved,
   replaceDocText,
   setDocSaved,
   setDocUpdateHandler,
@@ -280,12 +279,12 @@ export async function followDiskChange(id: string): Promise<void> {
 }
 
 async function write(tab: Tab, path: string): Promise<void> {
-  let text = getDocText(tab.id);
-  if (tab.lineEnding === "\r\n") text = text.replace(/\n/g, "\r\n");
+  const text = getDocText(tab.id);
   const isNew = !(await pathInfo(path)).exists;
-  await writeTextFile(path, text);
-  markDocSaved(tab.id);
-  patchTab(tab.id, { dirty: false, disk: undefined });
+  await writeTextFile(path, tab.lineEnding === "\r\n" ? text.replace(/\n/g, "\r\n") : text);
+  // What was written, not what the document is now: typing goes on meanwhile.
+  setDocSaved(tab.id, text);
+  patchTab(tab.id, { dirty: isDocDirty(tab.id), disk: undefined });
   const root = useWorkspace.getState().root;
   if (isNew && root && isInside(path, root)) await refreshTree();
 }
@@ -326,7 +325,12 @@ async function settleUnsaved(tab: Tab): Promise<boolean> {
     defaultId: "save",
   });
   if (choice === "cancel") return false;
-  if (choice === "save") return saveTab(tab.id);
+  if (choice === "save") {
+    // Again if something was typed during the save: the tab closes next.
+    do {
+      if (!(await saveTab(tab.id))) return false;
+    } while (isDocDirty(tab.id));
+  }
   return true;
 }
 
