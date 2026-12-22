@@ -22,14 +22,23 @@ pub struct LaunchPath {
 
 pub struct LaunchArgs(pub Vec<LaunchPath>);
 
-/// The directory the user started Phanes from. AppImages run from their own
-/// mount, so prefer the original directory the AppImage runtime records.
+/// The directory the user started Phanes from. An AppImage runs from its own
+/// mount, so prefer the original directory its runtime records (`OWD`).
 fn start_dir() -> PathBuf {
-    std::env::var_os("OWD")
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    var("OWD")
+        .filter(|dir| dir.is_dir() && runs_from(var("APPDIR"), std::env::current_exe().ok()))
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+/// Whether Phanes itself is the AppImage mounted at `appdir`. A terminal that
+/// is an AppImage leaves its own `APPDIR` and `OWD` to what it starts.
+fn runs_from(appdir: Option<PathBuf>, exe: Option<PathBuf>) -> bool {
+    match (appdir.and_then(|dir| std::fs::canonicalize(dir).ok()), exe) {
+        (Some(appdir), Some(exe)) => exe.starts_with(appdir),
+        _ => false,
+    }
 }
 
 /// Make a path absolute and drop `.` and `..` without touching the disk
@@ -62,13 +71,13 @@ fn uri_path(arg: &str) -> Option<String> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
-        match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
-            (b'%', Some(byte)) => {
-                out.push(byte);
+        let digit = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
+        match (bytes[i], digit(i + 1), digit(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
                 i += 3;
             }
-            (byte, _) => {
+            (byte, ..) => {
                 out.push(byte);
                 i += 1;
             }
@@ -112,7 +121,14 @@ fn path_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
 /// Parse the process arguments.
 pub fn parse() -> LaunchArgs {
     let base = start_dir();
-    let paths = path_args(std::env::args().skip(1))
+    // The interface handles paths as text, so a name that isn't UTF-8 can't
+    // be opened: the others still are.
+    let args = std::env::args_os().skip(1).filter_map(|arg| {
+        arg.into_string()
+            .map_err(|arg| eprintln!("Phanes: cannot open {arg:?}: its name is not valid UTF-8"))
+            .ok()
+    });
+    let paths = path_args(args)
         .into_iter()
         .map(|arg| {
             let path = resolve_links(absolute(&base, &uri_path(&arg).unwrap_or(arg)));
@@ -147,11 +163,20 @@ mod tests {
     }
 
     #[test]
+    fn only_its_own_appimage_counts() {
+        let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        assert!(runs_from(Some(dir.clone()), Some(dir.join("usr/bin/phanes"))));
+        assert!(!runs_from(Some(dir), Some(PathBuf::from("/usr/bin/phanes"))));
+        assert!(!runs_from(None, Some(PathBuf::from("/usr/bin/phanes"))));
+    }
+
+    #[test]
     fn decodes_file_uris() {
         let path = |arg| uri_path(arg).map(PathBuf::from);
         assert_eq!(path("file:///home/me/My%20Notes/a.md"), Some(PathBuf::from("/home/me/My Notes/a.md")));
         assert_eq!(path("file://localhost/tmp/%C3%A9t%C3%A9.md"), Some(PathBuf::from("/tmp/été.md")));
         assert_eq!(path("file:///tmp/100%zz%2"), Some(PathBuf::from("/tmp/100%zz%2")));
+        assert_eq!(path("file:///tmp/100%+5.md"), Some(PathBuf::from("/tmp/100%+5.md")));
         assert_eq!(path("file://elsewhere/tmp/a.md"), None);
         assert_eq!(path("/tmp/a%20b.md"), None);
     }
